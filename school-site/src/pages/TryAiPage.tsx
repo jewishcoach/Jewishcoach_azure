@@ -109,9 +109,7 @@ export function TryAiPage() {
           </div>
           <div className="flex-1 text-center lg:text-right">
             <h1 className="font-display text-[38px] sm:text-[52px] md:text-[64px] lg:text-[76px] text-navy leading-[1.05] mb-5">
-              מהיום אפשר לעבור את 'תהליך השיבה'
-              <br />
-              מבית האימון היהודי של בני גל גם אונליין
+              מהיום אפשר לעבור את <span className="whitespace-nowrap">'תהליך השיבה'</span> מבית האימון היהודי של בני גל גם אונליין
             </h1>
             <div className="text-lg sm:text-xl md:text-2xl lg:text-[32px] text-navy/80 leading-relaxed">
               <p>אותה שיטה.</p>
