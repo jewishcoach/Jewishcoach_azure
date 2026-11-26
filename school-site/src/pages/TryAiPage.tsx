@@ -29,18 +29,18 @@ const AI_FEATURES = [
 ]
 
 const PROCESS_ITEMS = [
-  'לזהות את הדפוסים והחסמים שמעכבים אותך',
-  'להבין לעומק מה באמת מנהל אותך מבפנים',
+  'לזהות מה באמת מנהל אותך מבפנים',
+  'לצאת מהדפוסים והחסמים שמעכבים אותך',
   'לגלות מחדש את הכוחות והאוצרות שכבר קיימים בתוכך',
-  'לבנות את כרטיס המהות (כמ״ז) – המצפן האישי שלך לדרך',
-  'לפתח אמון פנימי עמוק וביטחון בעצמך',
-  'ליצור חזון ברור, מחובר ומדויק לחיים ולעסקים',
+  'ליצור את המצפן האישי שלך לדרך – כרטיס מהות-זהות (כמ״ז)',
+  'לעבור מאוטומט לבחירה חופשית – מתוך אמון פנימי עמוק וביטחון בעצמך',
+  'לעצב תמונת עתיד נבחרת, משמחת ומדויקת לך',
 ]
 
 const TESTIMONIALS = [
-  { quote: 'המצפן האישי שבניתי בתהליך הוא הדבר המשמעותי ביותר שעשיתי לעצמי בשנים האחרונות.', name: 'דנה ד׳', role: 'מתאמנ/ת', photo: '/images/testimonial-dana.png' },
-  { quote: 'לאחר שנים של חיים על טייס אוטומטי, לראשונה עצרתי ושאלתי את עצמי את השאלות הנכונות.', name: 'אורי פנחסי', role: 'מתאמן', photo: '/images/testimonial-ori.png' },
-  { quote: 'הייתי סקפטית לגבי AI, אבל התהליך הרגיש אמיתי מהרגע הראשון. כל שאלה הייתה בדיוק במקום הנכון.', name: 'מיכל ד׳', role: 'מתאמנ/ת', photo: '/images/testimonial-michal.png' },
+  { quote: 'המצפן האישי שבניתי בתהליך הוא הדבר המשמעותי ביותר שעשיתי לעצמי בשנים האחרונות.', name: 'דנה ד׳', photo: '/images/testimonial-dana.png' },
+  { quote: 'לאחר שנים של חיים על טייס אוטומטי, לראשונה עצרתי ושאלתי את עצמי את השאלות הנכונות.', name: 'אורי פנחסי', photo: '/images/testimonial-ori.png' },
+  { quote: 'הייתי סקפטית לגבי AI, אבל התהליך הרגיש אמיתי מהרגע הראשון. כל שאלה הייתה בדיוק במקום הנכון.', name: 'מיכל ד׳', photo: '/images/testimonial-michal.png' },
 ]
 
 // The 55 s film (landing-video/, Benny's voice): the cover is a button, and play() runs inside its click
@@ -109,9 +109,9 @@ export function TryAiPage() {
           </div>
           <div className="flex-1 text-center lg:text-right">
             <h1 className="font-display text-[38px] sm:text-[52px] md:text-[64px] lg:text-[76px] text-navy leading-[1.05] mb-5">
-              מהיום אפשר לעבור את תהליך
+              מהיום אפשר לעבור את 'תהליך השיבה'
               <br />
-              האימון היהודי - מבית בני גל גם אונליין
+              מבית האימון היהודי של בני גל גם אונליין
             </h1>
             <div className="text-lg sm:text-xl md:text-2xl lg:text-[32px] text-navy/80 leading-relaxed">
               <p>אותה שיטה.</p>
@@ -130,7 +130,7 @@ export function TryAiPage() {
           rel="noreferrer"
           className="inline-flex items-center justify-center rounded-full bg-cyan text-navy text-xl font-medium px-16 py-3.5 hover:brightness-90 transition"
         >
-          התחלת האימון
+          אני רוצה להתחיל
         </a>
         <p className="text-white text-lg mt-3">עכשיו בקצב שלך, בזמן שלך, ובכל מקום.</p>
       </section>
@@ -143,7 +143,7 @@ export function TryAiPage() {
           <IntroVideo />
 
           <p className="text-navy/80 text-base sm:text-lg lg:text-[22px] leading-[1.8] max-w-4xl mx-auto">
-            שיטת האימון היהודי (BSD) פותחה על ידי בני גל מתוך 25 שנות עבודה עם אלפי מתאמנים. השיטה משלבת את תורת הנפש היהודית עם פרקטיקה יישומית, ותוביל אותך למסע של התבוננות, זיהוי דפוסים, בניית חזון אישי והפיכתו לדרך חיים.
+            שיטת האימון היהודי (BSD) פותחה על ידי בני גל מתוך 25 שנות עבודה עם אלפי מתאמנים. השיטה משלבת את תורת הנפש היהודית עם פרקטיקה יישומית, ותוביל אותך למסע של התבוננות, זיהוי דפוסים, בניית תמונת עתיד משמחת ומעצימה.
           </p>
         </div>
       </section>
@@ -246,7 +246,6 @@ export function TryAiPage() {
                 <footer className="flex items-center justify-end gap-3 border-t border-brown/10 pt-4">
                   <div className="text-right">
                     <p className="font-medium text-brown text-sm">{t.name}</p>
-                    <p className="text-brown-muted text-xs">{t.role}</p>
                   </div>
                   <div className="size-12 rounded-full overflow-hidden shadow-[0_0_4px_rgba(0,0,0,0.25)] shrink-0">
                     <img src={t.photo} alt={t.name} className="w-full h-full object-cover" />
@@ -320,7 +319,7 @@ export function TryAiPage() {
             rel="noreferrer"
             className="inline-flex items-center justify-center rounded-full bg-cyan text-navy text-xl font-medium px-16 py-3.5 hover:brightness-90 transition"
           >
-            התחלת האימון
+            אני רוצה להתחיל
           </a>
         </div>
       </section>
