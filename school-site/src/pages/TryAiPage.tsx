@@ -73,9 +73,6 @@ function IntroVideo() {
               <img src="/images/play-icon.svg" alt="" className="size-5 sm:size-6 mr-[-2px]" />
             </div>
           </div>
-          <div className="absolute bottom-0 right-0 bg-white px-4 py-2.5 rounded-tl-lg">
-            <span className="text-sm font-medium text-navy/80">בני גל מסביר על השיטה · 0:55</span>
-          </div>
         </button>
       )}
     </div>
