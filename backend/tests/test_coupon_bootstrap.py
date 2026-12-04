@@ -65,3 +65,21 @@ def test_ensure_default_coupons_iterates_all_specs():
     assert mock_ensure.call_count == len(DEFAULT_COUPONS)
     called_codes = {call.args[1].code for call in mock_ensure.call_args_list}
     assert called_codes == {"BSD100", "SHELA000", "SHELA001", "NOAM000", "EVA000"}
+
+
+def test_free_cap_100_for_new_users_200_for_old():
+    from datetime import datetime, timedelta, timezone
+    from app.schemas.billing import FREE_MESSAGES_NEW_CAP_SINCE as since
+
+    def cap(created_at):
+        return effective_messages_per_month(email="x@y.com", plan_key="basic", created_at=created_at)
+
+    assert cap(since + timedelta(minutes=1)) == 100
+    assert cap(since - timedelta(days=30)) == 200
+    assert cap((since - timedelta(minutes=1)).replace(tzinfo=None)) == 200  # naive UTC from the DB
+    assert cap(None) == 200
+    # coupons, packs and premium are unaffected by the sign-up date
+    assert effective_messages_per_month(email="x@y.com", plan_key="basic", coupon_messages_limit=2000,
+                                        created_at=since + timedelta(days=1)) == 2000
+    assert effective_messages_per_month(email="x@y.com", plan_key="premium",
+                                        created_at=since + timedelta(days=1)) == -1

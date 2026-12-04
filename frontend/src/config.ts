@@ -26,7 +26,7 @@ if (_uxV2Reset) localStorage.removeItem('ux_v3');
 export const UX_V3_ENABLED = (localStorage.getItem('ux_v3') || 'true') === 'true';
 
 /** Free (basic) plan total message quota — keep in sync with backend PLAN_LIMITS["basic"].messages_per_month */
-export const BASIC_PLAN_MESSAGES_PER_MONTH = 150;
+export const BASIC_PLAN_MESSAGES_PER_MONTH = 100;
 
 /** Free (basic) plan Azure Speech minutes per month (-1 = unlimited). Keep in sync with backend PLAN_LIMITS["basic"].speech_minutes_per_month */
 export const BASIC_PLAN_SPEECH_MINUTES_PER_MONTH = -1;

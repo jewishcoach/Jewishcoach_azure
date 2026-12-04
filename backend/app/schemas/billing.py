@@ -3,7 +3,7 @@ Pydantic schemas for billing and subscription management
 """
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Optional, Literal
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 
 
@@ -30,7 +30,9 @@ PLAN_LIMITS = {
         "price": 0,
         "currency": "ILS",
         # Total user-message quota (all-time); JSON key kept as messages_per_month for compatibility.
-        "messages_per_month": 200,  # user's decision Nov 8 (100 on Nov 2; a real client used all 100 to reach S12)
+        # 100 for users who signed up from Dec 4 2026 (the user's decision); users from before keep
+        # LEGACY_FREE_MESSAGES (200, decided Nov 8) — see free_messages_cap().
+        "messages_per_month": 100,
         # תמלול קולי: ללא הגבלה זמנית לכל התוכניות (עד להודעה חדשה)
         "speech_minutes_per_month": -1,
         "features": {
@@ -107,6 +109,23 @@ def quota_email_key(email: Optional[str]) -> str:
     return f"{local}@{domain}"
 
 
+# Free-plan cap by sign-up date (user's decision Dec 4 2026): new users get PLAN_LIMITS["basic"] (100),
+# users created before this moment keep the 200 they were promised.
+FREE_MESSAGES_NEW_CAP_SINCE = datetime(2026, 12, 4, 12, 5, tzinfo=timezone.utc)
+LEGACY_FREE_MESSAGES = 200
+
+
+def free_messages_cap(created_at: Optional[datetime]) -> int:
+    """Free (basic) total message cap for a user who signed up at created_at (None = an old row → legacy)."""
+    if created_at is None:
+        return LEGACY_FREE_MESSAGES
+    if created_at.tzinfo is None:  # naive values in the DB are UTC
+        created_at = created_at.replace(tzinfo=timezone.utc)
+    if created_at < FREE_MESSAGES_NEW_CAP_SINCE:
+        return LEGACY_FREE_MESSAGES
+    return PLAN_LIMITS["basic"]["messages_per_month"]
+
+
 def effective_messages_per_month(
     *,
     email: Optional[str],
@@ -115,6 +134,7 @@ def effective_messages_per_month(
     coupon_messages_limit: Optional[int] = None,
     is_admin: bool = False,
     paid_messages_limit: Optional[int] = None,
+    created_at: Optional[datetime] = None,
 ) -> int:
     """Resolved total message quota (all-time user messages). Name kept for API/helpers compatibility."""
     if is_admin:  # the admin row may hold a Clerk placeholder email, so the email override missed it (Nov 8)
@@ -135,6 +155,8 @@ def effective_messages_per_month(
     key = quota_email_key(email)
     if key in MESSAGE_LIMIT_OVERRIDES_BY_EMAIL:
         return MESSAGE_LIMIT_OVERRIDES_BY_EMAIL[key]
+    if plan_limits is PLAN_LIMITS["basic"]:
+        return free_messages_cap(created_at)
     return plan_cap
 
 

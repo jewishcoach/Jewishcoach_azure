@@ -25,6 +25,7 @@ from ..schemas.billing import (
     BILLING_PLANS_IN_CATALOG,
     PayMeSubscribeRequest,
     effective_messages_per_month,
+    free_messages_cap,
     PAID_PACK_MESSAGES,
 )
 from ..services.payme_settings import (
@@ -172,6 +173,7 @@ def user_messages_limit(db: Session, user: User) -> int:
         coupon_messages_limit=active_coupon_messages_limit(db, user),
         is_admin=bool(user.is_admin),
         paid_messages_limit=paid_messages_limit(user),
+        created_at=user.created_at,
     )
 
 
@@ -441,6 +443,9 @@ def get_billing_overview(
         PlanInfo(id=plan_id, **PLAN_LIMITS[plan_id])
         for plan_id in BILLING_PLANS_IN_CATALOG
     ]
+    for p in available_plans:  # the free card shows this user's own free cap (200 for users from before Dec 4)
+        if p.id == "basic":
+            p.messages_per_month = free_messages_cap(user.created_at)
 
     payme_checkout: PayMeCheckoutClientConfig | None = None
     if payme_is_ready_for_requests():
