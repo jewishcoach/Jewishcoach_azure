@@ -473,18 +473,26 @@ export function useStageFlowV3(language: string = 'he') {
       if (data.collected_data) {
         setCollectedData(data.collected_data as CollectedData);
       }
+      // Left between stages (Dec 2026 volunteer test: a new tab opened plain chat at the end of S8, nothing to do):
+      // bring back the next stage's opening questions, or open them when the stage ended before they loaded
+      const pendingIntro = data.pending_stage_intro;
       setFlowState((prev) => ({
         ...prev,
-        phase: 'chatting',
+        phase: pendingIntro ? 'answering_intro' : 'chatting',
+        introPayload: pendingIntro ?? prev.introPayload,
         currentStep: data.current_step,
-        currentMacroStage: stepToMacroStage(data.current_step || 'S0'),
+        currentMacroStage: pendingIntro?.stage_id ?? stepToMacroStage(data.current_step || 'S0'),
       }));
+      if (!pendingIntro && data.next_stage_id) {
+        setActiveTool(null);
+        void goToStage(data.next_stage_id);
+      }
     } catch (err) {
       console.error('[V3 Chat] resumeConversation error:', err);
     } finally {
       setIsLoading(false);
     }
-  }, [getToken]);
+  }, [getToken, goToStage]);
 
   const startNewConversation = useCallback(() => {
     clearSession();

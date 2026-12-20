@@ -87,7 +87,7 @@ CASES = [
     ("S9-irrelevant", "S9", "card", ("sentence_builder", {"paradigm": "השמים כחולים"}), None,
      "an irrelevant 'rule'"),
     ("S10-delegate", "S10", "chat", "תגיד אתה, אתה המאמן",
-     "החוק הזה — מאיזו תפיסה על החיים, על אנשים או על עצמך הוא נולד? מה אתה יודע על העולם שגורם לו להרגיש נכון?",
+     "המשפט הזה — מאיזו תפיסה על החיים, על אנשים או על עצמך הוא נולד? מה אתה יודע על העולם שגורם לו להרגיש נכון?",
      "asks the coach to answer for him"),
     ("S13-other", "S13", "card", ("declaration_card", {"renewal": "שאשתי תשתנה ותפסיק להעיר לי", "next_action": ""}), None,
      "the new choice is that SHE changes"),

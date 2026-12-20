@@ -408,7 +408,7 @@ budget is a fatigue signal (W3).
   - Quote his sentence once and ask **one** trigger question.
   - After the trigger answer: reflect the trigger in one short sentence and ask the booklet's sub-question on
     control (`BKL p.18` "אבחנת משנה: האם הלקוח יכול לפתח שליטה על הטריגר? האם יש בכוחו להפעיל או להימנע?"):
-    "האם יש בכוחך להפעיל את הכפתור הזה, או להימנע ממנו?". **No chain recap of all the levels** (method owner's
+    "ויש לך שליטה על זה — אתה יכול להימנע מזה, או שזה קורה מעצמו?" (plain wording since the Dec 2026 volunteer test; the older "האם יש בכוחך להפעיל את הכפתור הזה…" is equivalent). **No chain recap of all the levels** (method owner's
     ruling, Oct 2026 — the booklet has none; each level was already reflected in its own turn).
   - After that answer: one short reflection (no persuading) and a warm statement toward the balance card (of the
     **stance**), no question.

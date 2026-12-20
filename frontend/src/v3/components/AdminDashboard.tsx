@@ -27,7 +27,8 @@ const stepLabel = (s: string) => `${STEP_NAMES[s] ?? s} (${s})`;
 function whereLabel(w: JourneyWhere | undefined | null): string {
   if (!w) return '—';
   if (w.kind === 'completed') return 'סיים ✓';
-  if (w.kind === 'stage_intro') return `שאלות פתיחה לשלב (${stepLabel(w.step)})`;
+  if (w.kind === 'stage_intro') return `סיים שלב — שאלות פתיחה לשלב הבא (${stepLabel(w.step)})`;
+  if (w.kind === 'stage_end') return `סיים שלב — במסך המעבר (${stepLabel(w.step)})`;
   if (w.kind === 'card') return `מחכה לכרטיס ${CARD_NAMES[w.card ?? ''] ?? w.card}`;
   return `בשיחה — ${stepLabel(w.step)}`;
 }
@@ -164,7 +165,7 @@ function Body({ data }: { data: JourneyData }) {
       <Section title="כמה הגיעו לכל שלב" hint="כל פס = מספר השיחות שהגיעו לשלב לפחות. ⚠ = כמה נעצרו בשלב הזה (בלי פעילות יממה).">
         <div className="space-y-1.5">
           {data.steps.map((s) => (
-            <div key={s.step} className="flex items-center gap-2" title={`${stepLabel(s.step)}: הגיעו ${s.reached}, נמצאים עכשיו ${s.here_now}, נעצרו ${s.stalled_here}`}>
+            <div key={s.step} className="flex items-center gap-2" title={`${stepLabel(s.step)}: הגיעו ${s.reached}, נמצאים עכשיו ${s.here_now}, נעצרו ${s.stalled_here}${s.stalled_between_stages ? ` (מתוכם ${s.stalled_between_stages} אחרי שסיימו את השלב, במסך המעבר)` : ''}`}>
               <span className="w-28 shrink-0 text-xs" style={{ color: INK }}>{stepLabel(s.step)}</span>
               <div className="flex-1 h-5 bg-[#f1eee9] rounded">
                 <div className="h-5 rounded" style={{ width: `${(100 * s.reached) / maxReached}%`, background: BAR, minWidth: s.reached ? 4 : 0 }} />
@@ -178,11 +179,11 @@ function Body({ data }: { data: JourneyData }) {
         </div>
       </Section>
 
-      <Section title="איפה נתקעים" hint={`לולאה = ${data.thresholds.loop_turns} תורות או יותר בשלב אחד. זמן תגובה = כמה שניות לקח למאמן לענות.`}>
+      <Section title="איפה נתקעים" hint={`"מתוכם במסך המעבר" = סיימו את השלב ועצרו לפני שפתחו את הבא (לא נתקעו בתוכו). לולאה = ${data.thresholds.loop_turns} תורות או יותר בשלב אחד. זמן תגובה = כמה שניות לקח למאמן לענות.`}>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse">
             <thead><tr className="border-b border-[#e0ddd8]" style={{ color: MUTED }}>
-              <th className={TH}>שלב</th><th className={TH}>נמצאים עכשיו</th><th className={TH}>נעצרו</th>
+              <th className={TH}>שלב</th><th className={TH}>נמצאים עכשיו</th><th className={TH}>נעצרו</th><th className={TH}>מתוכם במסך המעבר</th>
               <th className={TH}>תורות (ממוצע)</th><th className={TH}>תורות (90%)</th><th className={TH}>לולאות</th>
               <th className={TH}>דקות בשלב (חציון)</th><th className={TH}>זמן תגובה (חציון / 90%)</th>
             </tr></thead>
@@ -192,6 +193,7 @@ function Body({ data }: { data: JourneyData }) {
                   <td className={TD}>{stepLabel(s.step)}</td>
                   <td className={TD}>{s.here_now || '—'}</td>
                   <td className={TD} style={s.stalled_here ? { color: WARN, fontWeight: 600 } : undefined}>{s.stalled_here || '—'}</td>
+                  <td className={TD}>{s.stalled_between_stages || '—'}</td>
                   <td className={TD}>{s.avg_turns ?? '—'}</td>
                   <td className={TD}>{s.p90_turns ?? '—'}</td>
                   <td className={TD} style={s.loops ? { color: WARN, fontWeight: 600 } : undefined}>{s.loops ? `⚠ ${s.loops}` : '—'}</td>
@@ -203,6 +205,29 @@ function Body({ data }: { data: JourneyData }) {
           </table>
         </div>
       </Section>
+
+      {data.stage_feedback && (
+        <Section title="משוב בסוף שלב" hint="👍/👎 והערות שהמשתמשים כתבו לצוות במסך סיום השלב.">
+          <div className="space-y-3">
+            {data.stage_feedback.map((f) => (
+              <div key={f.stage_id} className="text-sm" style={{ color: INK }}>
+                <div className="flex items-center gap-3">
+                  <span className="w-28 shrink-0 font-medium">{f.title_he}</span>
+                  <span>👍 {f.up}</span>
+                  <span style={f.down ? { color: WARN, fontWeight: 600 } : undefined}>👎 {f.down}</span>
+                </div>
+                {f.comments.length > 0 && (
+                  <ul className="mt-1 pr-4 space-y-0.5 text-xs list-disc" style={{ color: MUTED }}>
+                    {f.comments.map((c, i) => (
+                      <li key={i}>{c.score > 0 ? '👍' : '👎'} {c.text} <span className="opacity-70">· {ago(c.at)}</span></li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
 
       <Section title="משתמשים" hint="ממוין לפי פעילות אחרונה. 'איפה עכשיו' = השיחה האחרונה שלו.">
         <div className="overflow-x-auto">

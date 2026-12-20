@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Lightbulb, Share2, Download, Heart, Gift, Copy, Check } from 'lucide-react';
+import { Lightbulb, Share2, Download, Heart, Gift, Copy, Check, ThumbsUp, ThumbsDown } from 'lucide-react';
 import { useAuth } from '@clerk/clerk-react';
 import { MACRO_STAGES, type StageSummaryPayload } from '../types';
-import { fetchDeepAnalysis, type DeepViewLetter } from '../services/api';
+import { fetchDeepAnalysis, sendStageFeedback, type DeepViewLetter } from '../services/api';
 
 const TREE_IMAGES: Record<string, string> = {
   identification: '/trees/tree-identification.png',
@@ -35,6 +35,20 @@ export function StageCompleteScreen({
   const [giftError, setGiftError] = useState(false);
   const [letterCopied, setLetterCopied] = useState<'ok' | 'fail' | null>(null);
   const isLastStage = !summary.next_stage_id;
+  // a short 👍/👎 per stage (Dec 2026 volunteer test: no way to hear from users who stopped)
+  const [fbScore, setFbScore] = useState<1 | -1 | null>(null);
+  const [fbComment, setFbComment] = useState('');
+  const [fbState, setFbState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  const sendFeedback = async (score: 1 | -1, comment?: string) => {
+    if (!conversationId) return;
+    setFbState('sending');
+    try {
+      await sendStageFeedback(getToken, conversationId, summary.stage_id, score, comment);
+      setFbState(comment ? 'sent' : 'idle');
+    } catch {
+      setFbState('error');
+    }
+  };
   // the stage that was just completed — its number of the 5 and its line (was fixed to stage 1 on every screen)
   const stageIdx = Math.max(0, MACRO_STAGES.findIndex((m) => m.id === summary.stage_id));
   const stageMeta = MACRO_STAGES[stageIdx];
@@ -224,6 +238,52 @@ export function StageCompleteScreen({
             <span>{isHe ? 'שמירה' : 'Save'}</span>
           </button>
         </div>
+
+        {/* Stage feedback — optional, never blocks continuing */}
+        {conversationId && (
+          <div className="bg-white rounded-xl border border-[#e0ddd8] px-4 py-3 text-right space-y-2" style={{ fontFamily: "'Heebo', sans-serif" }}>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm text-[#2d4658]">{isHe ? 'איך היה השלב הזה?' : 'How was this stage?'}</p>
+              <div className="flex items-center gap-2">
+                {([1, -1] as const).map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-label={v === 1 ? (isHe ? 'היה טוב' : 'Good') : (isHe ? 'לא היה טוב' : 'Not good')}
+                    aria-pressed={fbScore === v}
+                    onClick={() => { setFbScore(v); void sendFeedback(v); }}
+                    className={`h-9 w-9 rounded-full border flex items-center justify-center transition-colors ${
+                      fbScore === v ? 'border-[#9747ff] bg-[rgba(151,71,255,0.08)] text-[#9747ff]' : 'border-[#e0ddd8] text-[#2d4658] hover:bg-[#f6f4f0]'}`}
+                  >
+                    {v === 1 ? <ThumbsUp size={16} /> : <ThumbsDown size={16} />}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {fbScore !== null && fbState !== 'sent' && (
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={fbComment}
+                  maxLength={1000}
+                  onChange={(e) => setFbComment(e.target.value)}
+                  placeholder={isHe ? 'רוצה להוסיף משהו? (לא חובה)' : 'Anything to add? (optional)'}
+                  className="flex-1 px-3 py-2 rounded-lg border border-[#e0ddd8] text-sm text-[#2d4658] placeholder:text-[rgba(45,70,88,0.4)] focus:outline-none focus:border-[#9747ff] text-right"
+                />
+                <button
+                  type="button"
+                  disabled={!fbComment.trim() || fbState === 'sending'}
+                  onClick={() => void sendFeedback(fbScore, fbComment)}
+                  className="px-3 py-2 rounded-lg text-sm text-white bg-[#9747ff] hover:bg-[#8035e6] disabled:opacity-40"
+                >
+                  {isHe ? 'שליחה' : 'Send'}
+                </button>
+              </div>
+            )}
+            {fbState === 'sent' && <p className="text-xs text-[#01897b]">{isHe ? 'תודה, קיבלנו.' : 'Thanks, received.'}</p>}
+            {fbState === 'error' && <p className="text-xs text-[#b45309]">{isHe ? 'לא נשלח, אפשר לנסות שוב.' : 'Not sent, please try again.'}</p>}
+          </div>
+        )}
 
         {/* Deep View teaser or actual gift */}
         {isLastStage && deepView ? (

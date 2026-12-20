@@ -21,10 +21,18 @@ def _request_clause(text: str) -> str:
 _NOT_INFINITIVE = ("לחץ", "לחצים", "לילה", "לילות", "לימודים", "לב")
 
 
+_RETYPED_OPENER = re.compile(
+    r"^(?:אני\s+)?(?:מבקש(?:ת|/ת)?\s+)?(?:להתאמן\s+על\s+)(?:ה?קושי\s+)?(?:להתמודד\s+עם\s+)?"
+    r"|^(?:אני\s+)?מבקש(?:ת|/ת)?\s+(?:על\s+)?|^להתמודד\s+עם\s+")
+
+
 def _difficulty(text: str) -> str:
     """The booklet's opening (p.37): "הקושי להתמודד עם [סיטואציה]" for a noun phrase; a verb phrase reads as "הקושי
     שלי לדבר על…" ("להתמודד עם לדבר" was ungrammatical); "כשאני…" → "הקושי להתמודד עם הרגעים שאני…"."""
     t = (text or "").strip().rstrip(".")
+    # Dec 2026 (conv 131): the client retyped the card's opener into the field — "אני מבקש להתאמן על הפחד ממריבות"
+    # came out as "…להתמודד עם אני מבקש להתאמן על…". Drop what the template already says.
+    t = _RETYPED_OPENER.sub("", t).strip() or t
     # "קושי לבטא…" after "הקושי להתמודד עם" doubled the word ("…להתמודד עם קושי לבטא") — "הקושי שלי לבטא…"
     t = re.sub(r"^(?:ה?קושי(?:\s+שלי)?)\s+", "", t)
     first = t.split()[0] if t.split() else ""

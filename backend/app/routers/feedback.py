@@ -139,6 +139,49 @@ def submit_feedback(
     return {"status": "success", "feedback_id": db_feedback.id}
 
 
+class StageFeedbackCreate(BaseModel):
+    conversation_id: int
+    stage_id: str = Field(..., max_length=40)
+    score: int = Field(..., ge=-1, le=1)
+    comment: str | None = Field(None, max_length=1000)
+
+
+@router.post("/stage")
+@limiter.limit("20/minute")
+def submit_stage_feedback(
+    request: Request,
+    body: StageFeedbackCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """👍/👎 (+ optional comment) on the stage-complete screen (Dec 2026: the volunteer test had no way to hear
+    from users). Stored on the conversation's last coach message, category "stage:<id>"; a second answer for the
+    same stage replaces the first."""
+    from ..bsd_v2.stage_intro_schema import MACRO_STAGE_IDS
+
+    _ = request
+    if body.stage_id not in MACRO_STAGE_IDS or body.score == 0:
+        raise HTTPException(status_code=400, detail="Invalid stage feedback")
+    conv = db.query(Conversation).filter(
+        Conversation.id == body.conversation_id, Conversation.user_id == current_user.id).first()
+    if not conv:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    msg_ids = [mid for (mid,) in db.query(Message.id).filter(
+        Message.conversation_id == conv.id, Message.role == "assistant").order_by(Message.id.desc())]
+    if not msg_ids:
+        raise HTTPException(status_code=400, detail="Nothing to give feedback on yet")
+    category = f"stage:{body.stage_id}"
+    comment = (body.comment or "").strip() or None
+    row = db.query(Feedback).filter(Feedback.message_id.in_(msg_ids), Feedback.category == category).first()
+    if row:
+        row.score, row.comment = body.score, comment
+    else:
+        row = Feedback(message_id=msg_ids[0], score=body.score, comment=comment, category=category)
+        db.add(row)
+    db.commit()
+    return {"ok": True}
+
+
 @router.get("/{feedback_id}")
 def get_feedback(
     feedback_id: int,

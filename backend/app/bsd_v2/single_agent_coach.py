@@ -302,6 +302,13 @@ def _reads_as_rule(body: str) -> bool:
 _ACTION_RULE_WORDS = ("חייב", "צריך", "עדיף", "אסור", "מותר", "כדאי", "אין טעם", "שווה", "רק כך", "נכון ל", "מוכרח",
                       "הדרך", "אין ברירה")
 _S9_ACTION_Q = "חוק הפעולה"
+# Plain wording since the Dec 2026 volunteer test ("איזה חוק פנימי…" was met with "לא יודעת"); both are detected
+_S9_PLAIN_RULE_Q = "נכון לעשות במצב כזה"
+_S9_ACTION_QS = (_S9_ACTION_Q, _S9_PLAIN_RULE_Q)
+
+
+def _asks_s9_action_rule(text: str) -> bool:
+    return any(q in (text or "") for q in _S9_ACTION_QS)
 _FEAR_WORDS = re.compile(r"(?:חושש|חוששת|מפחד|מפחדת|פוחד|פוחדת|דואג|דואגת|פחד|חשש)|(?<![\u0590-\u05FF])(?:ו|ש|וש)?אם ")
 
 
@@ -326,7 +333,7 @@ def _s9_fear_only(state: Dict[str, Any]) -> bool:
     """The paradigm states only the feared outcome, and the action-rule question was not asked yet."""
     if not _s9_fear_paradigm(state):
         return False
-    return not any(_S9_ACTION_Q in (m.get("content") or "") for m in (state.get("messages") or [])
+    return not any(_asks_s9_action_rule(m.get("content") or "") for m in (state.get("messages") or [])
                    if m.get("sender") == "coach" and (m.get("internal_state") or {}).get("current_step") == "S9")
 
 
@@ -346,10 +353,10 @@ def _build_v3_paradigm_hint(state: Dict[str, Any], language: str) -> str:
         return ("\n\n**System check (S9):** the paradigm the user wrote has no inner-rule wording (must / better / if… then) — "
                 "it likely re-describes the reaction (the pattern). Run the pattern test: correct the floor gently and ask ONE "
                 "deepening question about the hidden rule. Do NOT ask the trigger question in this turn.")
-    return ("\n\n**בדיקת מערכת (S9):** ב'ככה זה אצלי' שהמשתמש כתב **אין ניסוח של חוק פנימי** (חייב / צריך / עדיף / אם… אז) — "
-            "סביר שזה **תיאור התגובה, כלומר הדפוס**, במילים אחרות. הפעל את **מבחן הדפוס**: הבהר בעדינות שזה מה שקורה בשטח, "
-            "ושאל **שאלת העמקה פתוחה אחת**, בלי להציע אפשרויות: \"איזה **חוק פנימי** שלך אומר שזו הדרך הנכונה להגיב שם?\" "
-            "**אל תשאל את שאלת הטריגר בתור הזה.**")
+    return ("\n\n**בדיקת מערכת (S9):** ב'ככה זה אצלי' שהמשתמש כתב **עוד אין כלל** — מה 'נכון' לעשות (חייב / צריך / עדיף / "
+            "אם… אז); סביר שהוא מתאר את מה שהוא עושה (הדפוס). **אל תגיד לו שטעה, ואל תשתמש מולו במילים 'דפוס', 'פרדיגמה', "
+            "'חוק פנימי' או 'בשטח'.** שקף בחום את מה שכתב, במשפט קצר, ושאל **שאלה פתוחה אחת**, בלי להציע אפשרויות: "
+            "\"ומה אתה אומר לעצמך שם — מה נכון לעשות במצב כזה?\" **אל תשאל את שאלת הטריגר בתור הזה.**")
 
 
 # Spans the coach quotes on purpose in the client's own first-person words (S4 thought, S9 paradigm, S13 declaration)
@@ -506,7 +513,11 @@ def _sanitize_coach_message(coach_message: str) -> str:
     """Remove model artifacts like role prefixes and control characters from user-facing message."""
     if not isinstance(coach_message, str):
         return coach_message
-    cleaned = _CONTROL_ARTIFACT.sub("", coach_message).strip()
+    # a bold-markup artifact (control chars + a digit / ANSI code) sits inside a word — drop it; a bare control char
+    # stood where a line break was ("…התגובה שלךכשאתה מסתכל", Dec 2026) — keep the words apart
+    cleaned = _CONTROL_ARTIFACT.sub(
+        lambda m: "" if re.search(r"\d|\[\d{1,2}m", m.group(0)) else " ", coach_message).strip()
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
     if cleaned.startswith("מאמן:"):
         cleaned = cleaned.replace("מאמן:", "", 1).strip()
     if cleaned.startswith("Coach:"):
@@ -658,6 +669,36 @@ def _block_v3_backward_step(state: Dict[str, Any], internal_state: Dict[str, Any
         internal_state["current_step"] = old_step
 
 
+_S15_MAX_POST_CARD_TURNS = 4
+
+
+def _drop_trailing_questions(text: str) -> str:
+    """The message without its closing question(s) — paragraphs first, then sentences; '' when nothing would be left."""
+    paras = [p for p in (text or "").strip().split("\n") if p.strip()]
+    while paras and "?" in paras[-1].rstrip()[-3:]:
+        paras = paras[:-1]
+    if paras and len(paras) > 0 and "?" not in "\n".join(paras).rstrip()[-3:]:
+        return "\n".join(paras).strip()
+    sentences = re.split(r"(?<=[.!?])\s+", (text or "").strip())
+    while sentences and "?" in sentences[-1].rstrip()[-3:]:
+        sentences = sentences[:-1]
+    return " ".join(sentences).strip()
+
+
+def _s15_close_now(state: Dict[str, Any]) -> bool:
+    """S15 ends after the closing story (Dec 2026 volunteer test: 5-6 more questions after "ואתה מוביל מכאן"), and at
+    most _S15_MAX_POST_CARD_TURNS coach turns after the coaching-request card ("מה תעשה בפעם הבאה?" asked twice)."""
+    if state.get("current_step") != "S15":
+        return False
+    if state.get("_s15_closing_given"):
+        return True
+    if not (state.get("collected_data") or {}).get("commitment"):
+        return False
+    turns = sum(1 for m in (state.get("messages") or []) if m.get("sender") == "coach"
+                and (m.get("internal_state") or {}).get("current_step") == "S15")
+    return turns >= _S15_MAX_POST_CARD_TURNS
+
+
 def _apply_v3_stage_complete_guards(state: Dict[str, Any], internal_state: Dict[str, Any]) -> None:
     from .stage_intro_schema import MACRO_STAGE_END_STEPS
     step = state.get("current_step", "")
@@ -782,7 +823,7 @@ def _asks_root_question(coach_text: str) -> bool:
 # and often already tells the origin ("גדלתי בבית ש…") — then "מאיפה זה מגיע?" is a re-ask.
 _ORIGIN_MARKERS = ("גדלתי", "בילדות", "כשהייתי", "ההורים", "אבא שלי", "אמא שלי", "בבית ", "מגיל", "בית הספר",
                    "כילד", "כילדה", "במשפחה")
-_S10_BELIEF_FOLLOWUP = "לחוק הזה להיות נכון"
+_S10_BELIEF_FOLLOWUP = "למשפט הזה להיות נכון"  # was "לחוק הזה" — jargon to the client (Dec 2026); detection also matches "מה אתה יודע על"
 _RULE_STOPWORDS = {"אני", "את", "לא", "זה", "של", "עם", "על", "כי", "אם", "מה", "הוא", "היא", "גם", "רק", "יותר",
                    "עצמי", "אותי", "שלי", "לי", "ככה", "אצלי", "כל", "יש", "אין", "אז"}
 
@@ -808,7 +849,8 @@ def _restates_rule(answer: str, paradigm: str) -> bool:
 # asserting "אותה תגובה" for the client and re-asking "מה עוד נשאר דומה" after he had formulated (9 turns).
 _S8_ASK_REACTION = "ומה עשית אז"  # S8: the other time told only what happened to him — ask his reaction, once
 _S8_DESCRIBE = "פעם אחת כזו"  # booklet p.14: describe one other time ("לתאר"), not just name a field
-_S8_FORMULATE = ("במשפט אחד", "מה חוזר אצלך", "מה נשאר דומה", "איך היית מנסח", "איך היית מנסחת", "חוזר על עצמו")
+_S8_FORMULATE = ("במשפט אחד", "מה חוזר אצלך", "מה נשאר דומה", "איך היית מנסח", "איך היית מנסחת", "חוזר על עצמו",
+                 "כשזה קורה — מה")
 _S8_RETRY = "במילה או שתיים"
 _S8_MAX_TURNS = 6
 _S8_PLACES = ("עבודה", "בעבודה", "בית", "בבית", "חברים", "חברות", "ילדים", "הילדים", "הורים", "ההורים", "משפחה",
@@ -820,6 +862,27 @@ _FIRST_PERSON_PAST = re.compile(rf"(?<![{_HE}])(?!(?:אשתי|אחותי|בתי|
                                 rf"[לבמו]?משפחתי|[לבמו]?מטרתי|[לבמו]?תחושתי|[לבמו]?חברתי|[לבמו]?דמותי|[לבמו]?אמונתי|"
                                 rf"[לבמו]?מערכתי|[לבמו]?שכונתי|[לבמו]?כיתתי|[לבמו]?[{_HE}]+ותי)(?![{_HE}]))[{_HE}]{{2,}}תי(?![{_HE}])")
 _S8_OTHER_TIME = "פעם במקום אחר"
+# Dec 2026 volunteer test: "רק איתה" got "איפה עוד?" for 6 turns. The same person in another situation is still a
+# changing reality — ask for that time once (user-approved, fix 6)
+_S8_ONLY_SAME = re.compile(rf"(?<![{_HE}])רק\s+(?:איתה|איתו|מולה|מולו|אצלה|אצלו|עם\s|בבית|בעבודה|במקרה|פה|שם|כאן)")
+_S8_SAME_PERSON_Q = "פעם אחרת מול"
+# a formulation that names only a feeling ("כעס ועלבון") or a self-judgment ("שאני לא מועיל") is not yet the pattern
+_S8_WHAT_DO = "וכשזה קורה — מה"
+
+
+def _event_reaction_text(cd: Dict[str, Any]) -> str:
+    """The client's reaction in the event, in his words (S3-S5 cards) — for "do you know this reaction elsewhere?"."""
+    emotions = cd.get("emotions") or []
+    if isinstance(emotions, str):
+        emotions = [emotions]
+    parts = []
+    if emotions:
+        parts.append("הרגש: " + ", ".join(str(e) for e in emotions[:3]))
+    if cd.get("thought") and cd.get("thought") != _S4_NO_THOUGHT:
+        parts.append(f"מה אמר לעצמו: '{str(cd['thought'])[:120]}'")
+    if cd.get("action_actual"):
+        parts.append(f"מה עשה: {str(cd['action_actual'])[:120]}")
+    return "; ".join(parts)
 
 
 _ARENA = r"(?:בעבודה|בבית|בזוגיות|במשפחה|בישיבות|בישיבת צוות|עם החברים|עם חברים|מול הבוס|מול אשתי|מול בעלי|מול הילדים|עם הילדים|עם אשתי|עם בעלי)"
@@ -859,12 +922,18 @@ def _describes_occurrence(text: str) -> bool:
     t = text or ""
     return bool(_OCCASION.search(t) or len(_FIRST_PERSON_PAST.findall(t)) >= 1 and len(t.split()) >= 4)
 # S9 deepening question (the paradigm read as the pattern) — the answer, when it reads as a rule, is the paradigm
-_S9_DEEPEN_MARKERS = ("חוק פנימי", "כלל פנימי", "איזה כלל", "איזה חוק", "חוק הפעולה")
+_S9_DEEPEN_MARKERS = ("חוק פנימי", "כלל פנימי", "איזה כלל", "איזה חוק", "חוק הפעולה", "נכון לעשות במצב כזה")
 
 
 # S10 after the trigger: the booklet's sub-question on control over the trigger (p.18) replaces the 5-link chain the
 # app had invented (it recited every level again, right after each was reflected in its own turn)
 _S10_CONTROL = "בכוחך להפעיל"
+# Plain wording since the Dec 2026 volunteer test ("המציאות", "לא מבינה את השאלה"); both are detected
+_S10_CONTROL_PLAIN = "יש לך שליטה על זה"
+
+
+def _is_s10_control_q(text: str) -> bool:
+    return _S10_CONTROL in (text or "") or _S10_CONTROL_PLAIN in (text or "")
 
 # S10: a formulation that sounds like the desired belief ("אני מאמינה שאפשר לשמור על הקשר גם כשאני מבטאת…") is not the
 # old stance that makes the rule true — it was accepted, and the gains of silence were credited to it in S11
@@ -936,7 +1005,7 @@ def _asks_stance_formulation(text: str) -> bool:
 def _s10_control_answered(msgs: list) -> bool:
     """The coach turn before the latest one asked the control question (and the client answered it)."""
     coach = [m.get("content") or "" for m in msgs if m.get("sender") == "coach"]
-    return len(coach) >= 2 and _S10_CONTROL in coach[-2]
+    return len(coach) >= 2 and _is_s10_control_q(coach[-2])
 
 
 # S13: the card asks for a new stance (booklet p.29-30); clients often write only an action — the new pattern
@@ -1208,7 +1277,7 @@ def _check_gate_met_v3(state: Dict[str, Any]) -> str | None:
             refined = re.sub(r"^(?:ה?חוק(?: הפעולה)?(?: הפנימי)?(?: שלי)?\s+(?:הוא|אומר)\s+(?:לי\s+)?ש?)", "",
                              reply9.strip().rstrip("."))
             fear = _paradigm_body(str(cd.get("paradigm") or "")).rstrip(" .")
-            if _S9_ACTION_Q in prev_text and fear and not _has_action_rule(fear) and not refined.startswith("ככה זה"):
+            if _asks_s9_action_rule(prev_text) and fear and not _has_action_rule(fear) and not refined.startswith("ככה זה"):
                 # "לכן עדיף לשתוק" answers the action-rule question — the paradigm is the fear with its rule
                 if fear not in refined:
                     refined = f"{fear}, " + (refined if re.match(r"(?:ו?לכן|ו?אז)\s", refined) else f"ולכן {refined}")
@@ -1243,7 +1312,7 @@ def _check_gate_met_v3(state: Dict[str, Any]) -> str | None:
             stance = {}
         # The LLM often doesn't extract the stance/trigger — the user's reply to the question is the answer
         # the control question ("האם יש בכוחך להפעיל את הכפתור…") is not the trigger question
-        asked_trigger = _S10_CONTROL not in prev_text and any(w in prev_text for w in ("כפתור", "טריגר", "מדליק"))
+        asked_trigger = not _is_s10_control_q(prev_text) and any(w in prev_text for w in ("כפתור", "טריגר", "מדליק"))
         # one level (booklet p.18-19; expert ruling): the stance IS the belief. The client's own "אני מאמין ש…"
         # formulation (asked after the origin) replaces the first answer to the root question
         asked_formulation = not asked_trigger and "?" in prev_text and _asks_stance_formulation(prev_text)
@@ -3317,7 +3386,11 @@ def build_conversation_context(
                         " — **אל תשאל 'מה הטוב'**. שקף בקצרה את הטוב שתיאר, במילים שלו — **בלי המילה 'הזדמנות'** (היא שמורה "
                         "לשאלה) — ושאל עכשיו את **שאלת ההזדמנות**: \"האם יש בפער הזדמנות בשבילך? אם כן — מהי?\"")
         elif asked_opp:
-            nxt7 = "שאלת ההזדמנות נענתה — שקף אותה (אם ענה 'לא' — אל תגיב לשלילה), עדכן `current_step` ל-\"S8\" ושאל את שאלת הדפוס."
+            reaction7 = _event_reaction_text(state.get("collected_data") or {})
+            nxt7 = ("שאלת ההזדמנות נענתה — שקף אותה (אם ענה 'לא' — אל תגיב לשלילה), עדכן `current_step` ל-\"S8\" ושאל את שאלת "
+                    "הדפוס: **קודם אמור במילים שלו מה הייתה התגובה שלו באירוע**, ואז: \"האם אתה מכיר אצלך את התגובה הזו גם במקומות "
+                    "אחרים בחיים?\" — לא \"ככה\" ולא \"אותו רגש, אותה מחשבה\" בלי לומר מה הם."
+                    + (f"\nהתגובה מהאירוע — {reaction7}" if reaction7 else ""))
         if nxt7:
             context_parts.append("\n# שלב 7 — השאלה הבאה\n" + nxt7)
 
@@ -3477,6 +3550,12 @@ def build_conversation_context(
                      "'הדפוס שלך —': \"כשאתה מסתכל על שני הרגעים — האם אתה מזהה כאן משהו שחוזר על עצמו? אם כן — איך היית "
                      "מנסח אותו במשפט אחד?\"")
         nxt8 = ""
+        asked_same = any(_S8_SAME_PERSON_Q in c for c in coach_s8)
+        asked_what_do = any(_S8_WHAT_DO in c for c in coach_s8)
+        what_do = ("" if asked_what_do else
+                   " **אם הניסוח הוא רק רגש או תחושה על עצמו** (למשל 'כעס ועלבון', 'הרגשה לא נעימה', 'שאני לא שווה') — זה עוד לא "
+                   "הדפוס: הדפוס הוא מה שהוא **עושה**. שקף בחום במשפט קצר ושאל שאלה **אחת**: \"וכשזה קורה — מה אתה עושה?\" "
+                   "ואל תסמן `stage_ready_to_complete`.")
         if _s8_asks_formulation(last8):
             if not _is_empty_answer(reply8):
                 # not asserted any more (Nov 15: "אבל לא אמרתי עדיין מה עשיתי בעבודה" was announced as "the pattern"):
@@ -3484,7 +3563,8 @@ def build_conversation_context(
                 nxt8 = (f"תשובתו: \"{reply8[:200]}\". **אם היא מנסחת את התגובה החוזרת שלו** (מה הוא מרגיש / חושב / עושה) — "
                         "זה הדפוס שלו. " + close + " **אם היא שאלה, התנגדות או השלמה** (למשל 'עוד לא סיפרתי מה עשיתי', "
                         "'מה הכוונה?') — **זה לא ניסוח**: היענה לה בפשטות, בקש את מה שחסר בשאלה **אחת**, ואל תסמן "
-                        "`stage_ready_to_complete`.")
+                        "`stage_ready_to_complete`." + what_do
+                        + " **אם הוא אומר שאינו רואה חזרה** — אל תחזור ל'איפה עוד': קח את המילים שלו על מה שעשה ו" + close)
             elif not retried:
                 nxt8 = (f"התשובה לא נתנה עוד ניסוח — זה בסדר. שאלה **אחת**, פשוטה: \"{_S8_RETRY} שלך — מה אתה עושה בדרך כלל "
                         "כשזה קורה?\"")
@@ -3492,6 +3572,11 @@ def build_conversation_context(
                 nxt8 = "גם עכשיו אין ניסוח — אל תלחץ. קח את **המילים שהוא עצמו אמר** בשיחה על התגובה שלו (לא מילים שלך). " + close
         elif len(coach_s8) >= _S8_MAX_TURNS:
             nxt8 = "השלב ארוך מדי — אל תשאל עוד. קח את **המילים שהוא עצמו אמר** על התגובה שלו. " + close
+        elif any(_s8_asks_formulation(c) for c in coach_s8):
+            # Dec 2026 (conv 97): after the formulation question the coach went back to "איפה עוד?" and the client left
+            nxt8 = ("שאלת הזיהוי והניסוח **כבר נשאלה** — **אל תחזור ל'איפה עוד' ואל תבקש דוגמה נוספת.** אם עכשיו ניסח את התגובה "
+                    "שלו — זה הדפוס. אם הוא לא רואה חזרה או מסביר את האחר — אל תלחץ: קח את **המילים שהוא עצמו אמר** על מה "
+                    "שעשה. " + close)
         elif (asked_describe and not any(_S8_OTHER_TIME in c for c in coach_s8)
               and _same_as_event(reply8, (state.get("collected_data") or {}).get("event_description") or "")):
             arena8 = _other_arena(" ".join(m.get("content") or "" for m in (state.get("messages") or [])[-6:]
@@ -3499,7 +3584,14 @@ def build_conversation_context(
             nxt8 = ("מה שתיאר הוא **האירוע שכבר סיפר** — לא פעם נוספת (חוברת עמ' 14: לצאת מהסיטואציה המסוימת). שאלה אחת, "
                     "בעדינות: \"את הרגע הזה כבר הכרנו לעומק. ספר לי על רגע ספציפי בזירה אחרת"
                     + (f" — למשל {arena8}" if arena8 else "") + " — מה קרה שם, ומה עשית?\"")
-        elif asked_describe or _describes_occurrence(reply8):
+        elif (not asked_same and _S8_ONLY_SAME.search(reply8) and not _describes_occurrence(reply8)
+              and len(reply8.split()) < 12):
+            nxt8 = ("הוא אומר שזה קורה **רק** מול האדם הזה / רק שם — **כבד את זה ואל תחפש זירה אחרת.** גם מצב אחר מול אותו "
+                    "אדם הוא מציאות משתנה. שאלה **אחת**: \"ספר לי על " + _S8_SAME_PERSON_Q + "ו / מולה — ביום אחר, במצב אחר — "
+                    "מה קרה, ומה עשית?\" (בחר מולו / מולה לפי האדם)")
+        elif asked_describe or asked_same or _describes_occurrence(reply8) or len(reply8.split()) >= 12:
+            # Dec 2026 (conv 139): a detailed general answer ("כשחבר צוות לא עומד בזמנים אני מתרגז… לוקח את המשימה")
+            # got "ספר לי על פעם אחת כזו" again — a described reaction in another arena is enough
             # the example is his reaction there, not only what happened to him (booklet p.14: "לזהות את אותה התנהלות").
             # Nov 15: "אמרו עלי שאני לא מצליח…" got "don't ask again" and the formulation question; the client
             # protested "but I haven't said what I did". One short question for the missing reaction, once.
@@ -3520,6 +3612,11 @@ def build_conversation_context(
                         + (f" {arena8}" if arena8 else " — במקום אחר מהרגע שכבר סיפרת") + " — מה קרה, ומה עשית?\"")
         if nxt8:
             context_parts.append("\n# שלב 8 — השאלה הבאה\n" + nxt8)
+        reaction8 = _event_reaction_text(state.get("collected_data") or {})
+        if reaction8 and not any(_s8_asks_formulation(c) for c in coach_s8):
+            # Dec 2026 (conv 142): "התגובה הזו מופיעה גם במקומות אחרים?" → "איזו תגובה?"
+            context_parts.append("\n# התגובה מהאירוע (כשאתה שואל אם היא חוזרת — אמור אותה במילים שלו, לא 'ככה' או "
+                                 "'התגובה הזו' לבד)\n" + reaction8)
 
     # S9 (paradigm): accept a valid rule (no fishing for a "deeper" one or for the literal 'ככה זה אצלי'); after one
     # deepening answer, accept and ask the root question
@@ -3529,13 +3626,13 @@ def build_conversation_context(
         coach_s9 = [m.get("content") or "" for m in (state.get("messages") or [])
                     if m.get("sender") == "coach" and (m.get("internal_state") or {}).get("current_step") == "S9"]
         deepened = any("?" in c and any(mk in c for mk in _S9_DEEPEN_MARKERS) for c in coach_s9)
-        root = ("\"החוק הזה — מאיזו תפיסה על החיים, על אנשים או על עצמך הוא נולד? מה אתה יודע על העולם שגורם לו "
+        root = ("\"המשפט הזה — מאיזו תפיסה על החיים, על אנשים או על עצמך הוא נולד? מה אתה יודע על העולם שגורם לו "
                 "להרגיש נכון?\" ועדכן `current_step` ל-\"S10\".")
         nxt9 = ""
         if par and _s9_fear_only(state):
             nxt9 = (f"מה שכתב ('{body9.strip()[:140]}') הוא **החשש** מהתוצאה — עוד לא **חוק הפעולה**: איך נכון להגיב. "
                     "**אל תאשר אותו כפרדיגמה** ואל תשאל עדיין על השורש. שאלה **אחת**, בלי להציע תשובה: \"[החשש, במשפט קצר "
-                    "במילים שלו] — זהו החשש שלך. ומהו **חוק הפעולה** הפנימי שאומר לך איך נכון להגיב במצב כזה?\"")
+                    "במילים שלו] — זה החשש. ומה זה אומר לך — מה נכון לעשות במצב כזה?\"")
         elif state.get("_tool_just_submitted") == "sentence_builder" and par and _has_action_rule(body9):
             nxt9 = ("הפרדיגמה שכתב **מנסחת חוק — היא תקינה.** אל תחפש ניסוח 'עמוק יותר', אל תבקש את המילים 'ככה זה אצלי' "
                     "ואל תסביר תיאוריה. שקף אותה פעם אחת, מילה במילה, ושאל **שאלה אחת** — את שאלת השורש: " + root)
@@ -3553,7 +3650,7 @@ def build_conversation_context(
         asked_origin = any(("מאיפה" in c or "למדת" in c) and "?" in c for c in coach_s10)
         asked_formulation = any(_asks_stance_formulation(c) and "?" in c for c in coach_s10)
         def _asks_trigger(c: str) -> bool:
-            return _S10_CONTROL not in c and any(w in c for w in ("כפתור", "טריגר", "מדליק"))
+            return not _is_s10_control_q(c) and any(w in c for w in ("כפתור", "טריגר", "מדליק"))
         # answered, not asked: the trigger asked out of order and met with "בוא נמשיך" sent the model on to the
         # control question with "the last answer is the trigger" after the client had just formulated the stance
         trigger_q_last = bool(coach_s10) and _asks_trigger(coach_s10[-1])
@@ -3583,7 +3680,8 @@ def build_conversation_context(
                    + "ושאל **שאלה אחת** שמעמיקה מתחת לחוק, בלי להציע תשובה: "
                    f"\"ומה אתה יודע על החיים או על אנשים שגורם {_S10_BELIEF_FOLLOWUP}?\"")
         elif not asked_origin and not told_origin:
-            nxt = ("שקף בקצרה את מה שתיאר (העמדה — תפיסת המציאות שלו, במילים שלו) ושאל את **שאלת המקור — פעם אחת**: "
+            nxt = ("שקף בקצרה, במילים שלו, את מה שתיאר (העמדה — תפיסת המציאות שלו) — **בלי לתייג** ('העמדה / הפרדיגמה / החוק שלך'); "
+                   "אם לא תיאר כלום, החזר אליו את השאלה בעדינות, בלי לענות בשבילו. ושאל את **שאלת המקור — פעם אחת**: "
                    "\"מאיפה זה מגיע אצלך? יש מקום, תקופה או אדם שממנו למדת שככה זה?\"")
         elif not asked_formulation and not formulated:
             nxt = (("הוא **כבר סיפר מאיפה זה מגיע** — **אל תשאל 'מאיפה'**. " if told_origin and not asked_origin else
@@ -3606,13 +3704,13 @@ def build_conversation_context(
                    + "שמור ב-`stance.reality_belief` את המשפט שלו, וב-`stance.short` אותו משפט **מקוצר בהשמטה בלבד** — עד 12 "
                    "מילים, אותן מילים שלו באותו סדר, **ומשפט שלם** (אם יש 'אם…' — גם מה יקרה; אם אי אפשר לקצר בלי לקטוע — השאר שלם); **אל תהפוך שלילה לחיוב** ואל תחליף מילים (מותר רק לתקן שגיאת הקלדה בולטת). "
                    "צטט פעם אחת את הניסוח המקוצר — ומכאן והלאה, כשאתה מזכיר את העמדה, רק אותו. שאל **שאלת טריגר אחת**: "
-                   "\"מה 'כפתור ההפעלה' — מה קורה במציאות שמדליק את העמדה הזו?\" **אל תחזיר אותו לאירוע.**")
-        elif not any(_S10_CONTROL in c for c in coach_s10):
+                   "\"ומה בדרך כלל קורה — מה מישהו אומר או עושה, או מה קורה סביבך — שמדליק אצלך את זה?\" **אל תחזיר אותו לאירוע.**")
+        elif not any(_is_s10_control_q(c) for c in coach_s10):
             nxt = (("שאלת הטריגר נשאלה — התשובה האחרונה היא **הטריגר** (שמור ב-`stance.activation_trigger`). שקף אותו **במשפט קצר אחד** "
                     "במילים שלו, ושאל **שאלה אחת**: " if trigger_q_last else
                     f"הטריגר **כבר נענה** ('{stored_trigger[:100]}') — אל תשאל עליו שוב. שקף **במשפט קצר אחד** את מה שענה עכשיו, "
                     "ושאל **שאלה אחת** על הטריגר הזה: ")
-                   + "\"האם יש בכוחך להפעיל את הכפתור הזה, או להימנע ממנו?\" "
+                   + "\"ויש לך שליטה על זה — אתה יכול להימנע מזה, או שזה קורה מעצמו?\" "
                    "**בלי שרשרת** ובלי לחזור על העמדה, החוק או הדפוס.")
         else:
             nxt = ("שאלת השליטה נענתה. שקף **במשפט קצר אחד** את מה שענה (גם 'לא' או 'לא יודע' הם תשובה — בלי לשכנע), "
@@ -3650,7 +3748,13 @@ def build_conversation_context(
     if state.get("current_step") == "S15" and state.get("ux_version", 2) >= 3:
         prev_coach = next((m.get("content") or "" for m in reversed(state.get("messages") or [])
                            if m.get("sender") == "coach"), "")
-        if any(m in prev_coach for m in _S15_RESULT_QUESTIONS) and "?" in prev_coach:
+        if state.get("_s15_closing_given"):
+            context_parts.append(
+                "\n# שלב 15 — התהליך הסתיים\n"
+                "סיפור המסע כבר נאמר והבקשה לאימון סגורה. ענה בחום, **במשפט או שניים**, למה שכתב עכשיו. "
+                "**בלי שאלה**, בלי סיכום חוזר, בלי לפתוח נושא חדש. אם ירצה להמשיך — אפשר לפתוח תהליך חדש על אירוע אחר. "
+                "סמן `stage_ready_to_complete: true`.")
+        elif any(m in prev_coach for m in _S15_RESULT_QUESTIONS) and "?" in prev_coach:
             context_parts.append(
                 "\n# שלב 15 — סגירה\n"
                 "הוא ענה על שאלת התוצאה — זו התוצאה המעודכנת (עדכן אותה בבקשה). עכשיו **התור המלא** מההוראות: "
@@ -4409,7 +4513,7 @@ async def handle_conversation(
                 state["current_step"] = "S14"
                 internal_state["current_step"] = "S14"
             if (old_step == "S9" and state.get("current_step") == "S10"
-                    and (not _asks_root_question(coach_message) or (_s9_fear_only(state) and _S9_ACTION_Q not in coach_message))
+                    and (not _asks_root_question(coach_message) or (_s9_fear_only(state) and not _asks_s9_action_rule(coach_message)))
                     and count_turns_in_step(state, "S9") < _S9_MAX_TURNS):
                 state["current_step"] = "S9"
                 internal_state["current_step"] = "S9"
@@ -4420,7 +4524,17 @@ async def handle_conversation(
                              and count_turns_in_step(state, "S10") < 7))):
                 state["current_step"] = "S10"
                 internal_state["current_step"] = state["current_step"]
+            if _s15_close_now(state):
+                closed15 = _drop_trailing_questions(coach_message)
+                if closed15 and closed15 != coach_message:
+                    logger.info("[BSD V3] S15: process closed — dropped the trailing question")
+                    coach_message = closed15
+                    if state.get("messages") and state["messages"][-1].get("sender") == "coach":
+                        state["messages"][-1]["content"] = closed15
+                internal_state["stage_ready_to_complete"] = True
             _apply_v3_stage_complete_guards(state, internal_state)
+            if state.get("current_step") == "S15" and internal_state.get("stage_ready_to_complete"):
+                state["_s15_closing_given"] = True
         stage_completing = internal_state.get("stage_ready_to_complete", False)
         cur_step = state.get("current_step", "S0")
         cd = state.get("collected_data") or {}

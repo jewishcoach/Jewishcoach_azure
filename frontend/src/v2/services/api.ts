@@ -117,6 +117,9 @@ export interface ConversationLoadData {
   collected_data?: Record<string, unknown> | null;
   /** V3: the card the coach is waiting for — cards are not part of the saved history */
   pending_tool_call?: Record<string, unknown> | null;
+  /** V3: the next stage's unanswered opening questions, or the next stage id when a stage ended without them */
+  pending_stage_intro?: StageIntroPayload | null;
+  next_stage_id?: string | null;
 }
 
 export async function loadConversation(
@@ -186,6 +189,22 @@ export async function fetchDeepAnalysis(
   }
   if (!res.ok) throw new Error(`Deep analysis failed: ${res.status}`);
   return res.json();
+}
+
+/** 👍/👎 (+ optional comment) on the stage-complete screen; a second answer for the same stage replaces the first. */
+export async function sendStageFeedback(
+  getToken: (opts?: { skipCache?: boolean }) => Promise<string | null>,
+  conversationId: number | string,
+  stageId: string,
+  score: 1 | -1,
+  comment?: string,
+): Promise<void> {
+  const res = await fetch(`${getApiBase()}/feedback/stage`, {
+    method: 'POST',
+    headers: await authHeaders(getToken),
+    body: JSON.stringify({ conversation_id: Number(conversationId), stage_id: stageId, score, comment: comment?.trim() || null }),
+  });
+  if (!res.ok) throw new Error(`Stage feedback failed: ${res.status}`);
 }
 
 export async function fetchUserGender(

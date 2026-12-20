@@ -129,7 +129,7 @@ export async function fetchJourney(
   return res.json();
 }
 
-export interface JourneyWhere { kind: 'completed' | 'stage_intro' | 'card' | 'chat'; step: string; card?: string }
+export interface JourneyWhere { kind: 'completed' | 'stage_intro' | 'stage_end' | 'card' | 'chat'; step: string; card?: string; next_stage?: string }
 export interface JourneyData {
   generated_at: string;
   days: number;
@@ -139,8 +139,12 @@ export interface JourneyData {
     median_turns_to_complete: number | null;
   };
   steps: {
-    step: string; reached: number; here_now: number; stalled_here: number; avg_turns: number | null;
+    step: string; reached: number; here_now: number; stalled_here: number; stalled_between_stages?: number; avg_turns: number | null;
     p90_turns: number | null; loops: number; median_minutes: number | null; latency_p50: number | null; latency_p90: number | null;
+  }[];
+  stage_feedback?: {
+    stage_id: string; title_he: string; up: number; down: number;
+    comments: { score: number; text: string; at: string | null }[];
   }[];
   users: {
     id: number; name: string | null; email: string | null; gender: string | null; plan: string; created_at: string | null;

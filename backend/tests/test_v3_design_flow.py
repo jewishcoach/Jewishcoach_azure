@@ -181,7 +181,8 @@ def test_paradigm_without_rule_wording_gets_pattern_test_hint():
     from app.bsd_v2.single_agent_coach import _build_v3_paradigm_hint
     state = _v3_state("S9", paradigm="ככה זה אצלי — אם אדבר זה יחמיר")
     state["collected_data"]["paradigm"] = "ככה זה אצלי — כשמתקיפים אותי אני מתפוצץ ויוצא"
-    assert "מבחן הדפוס" in _build_v3_paradigm_hint(state, "he")
+    hint = _build_v3_paradigm_hint(state, "he")
+    assert "מה נכון לעשות במצב כזה" in hint and "מבחן הדפוס" not in hint  # plain words, no jargon (Dec 2026)
     assert _build_v3_paradigm_hint(state, "he") == ""  # once only
 
 

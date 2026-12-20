@@ -40,8 +40,12 @@ const HEEBO = { fontFamily: "'Heebo', sans-serif" };
 
 // Same rules as the backend composer (bsd_v2/coaching_request.py): a first-person sentence ("אני מאמין ש…") reads
 // inside the template only as a quote; a "כש…" situation becomes "הרגעים ש…"
+// The client sometimes retypes the label's opener ("אני מבקש להתאמן על הפחד ממריבות") — drop what the template says
+const RETYPED_OPENER = /^(?:אני\s+)?(?:מבקש(?:ת|\/ת)?\s+)?(?:להתאמן\s+על\s+)(?:ה?קושי\s+)?(?:להתמודד\s+עם\s+)?|^(?:אני\s+)?מבקש(?:ת|\/ת)?\s+(?:על\s+)?|^להתמודד\s+עם\s+/;
+
 function difficultyPhrase(text: string): string {
-  const t = text.trim().replace(/\.+$/, '');
+  const raw = text.trim().replace(/\.+$/, '');
+  const t = raw.replace(RETYPED_OPENER, '').trim() || raw;
   if (!t) return 'הקושי להתמודד עם …';
   const first = t.split(/\s+/)[0];
   if (t.startsWith('כש')) return `הקושי להתמודד עם הרגעים ש${t.replace(/,\s*(?:אז\s+|ואז\s+)?(?:אני|אז)\s.*$/, '').slice(2)}`;

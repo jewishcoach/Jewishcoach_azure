@@ -25,7 +25,7 @@ from ..middleware.usage_limiter import require_message_quota
 from ..bsd_v2.single_agent_coach import handle_conversation, warm_prompt_cache, _check_gate_met
 from ..bsd_v2.stage_tool_triggers import (
     resolve_post_turn_tool_call, mark_trait_picker_sent, mark_matzui_summary_sent, mark_kamaz_discovery_sent,
-    pending_card_on_resume,
+    pending_card_on_resume, stage_transition_on_resume,
 )
 from ..bsd_v2.state_schema_v2 import create_initial_state, add_message
 from ..bsd_v2.safety_check import screen_message
@@ -488,10 +488,21 @@ async def send_message_v2(
 
         # V3: store ux_version in state so prompts and coach logic can branch
         ux_version = int(request.headers.get("x-ux-version", "2") or "2")
+        v3_opening_turn = False
         if ux_version >= 3:
             state["ux_version"] = ux_version
-            # Skip S0-S1: if conversation is new (S0), jump to S2
-            if state.get("current_step") in ("S0", "S1"):
+            # Opening (Dec 2026 volunteer test: 10 of 33 left right after a first reply that demanded an event):
+            # the first message gets one S1 turn — a warm reflection and one easy question, no card — and the
+            # next message moves to S2 with the event card. A couple conversation already has its shared event
+            # and goes straight to S2, as before.
+            v3_opening_turn = state.get("current_step") == "S0" and first_turn and not state.get("couple")
+            if v3_opening_turn:
+                state["current_step"] = "S1"
+                onboarding_ctx = state.get("stage_intro_context", {}).get("identification", "")
+                if onboarding_ctx and not state["collected_data"].get("topic"):
+                    state["collected_data"]["topic"] = onboarding_ctx[:200]
+                logger.info("[BSD V2 API] V3: opening turn at S1")
+            elif state.get("current_step") in ("S0", "S1"):
                 state["current_step"] = "S2"
                 # Set topic from onboarding context if available
                 onboarding_ctx = state.get("stage_intro_context", {}).get("identification", "")
@@ -519,6 +530,14 @@ async def send_message_v2(
         t4 = time.time()
         marks["coach"] = time.perf_counter()
         llm_ms = updated_state.pop("_llm_ms", None)
+        if ux_version >= 3 and v3_opening_turn:
+            # the opening turn never advances on its own (the model or a safety net could jump to S2 and pop the card
+            # under a question); the step moves to S2 on the next message
+            updated_state["current_step"] = "S1"
+            _open_last = (updated_state.get("messages") or [{}])[-1]
+            if isinstance(_open_last.get("internal_state"), dict):
+                _open_last["internal_state"]["current_step"] = "S1"
+                _open_last["internal_state"]["stage_ready_to_complete"] = False
         logger.debug("[PERF API] handle_conversation: %.0fms", (t4 - t3) * 1000)
 
         station_checkpoint = updated_state.pop("last_station_checkpoint_api", None)
@@ -709,6 +728,10 @@ class ConversationLoadResponse(BaseModel):
     updated_at: str | None = None
     couple: dict | None = None  # {session_id, role, event_title} for a couple-process conversation
     pending_tool_call: dict | None = None  # V3: the card the coach is waiting for (cards are not in the history)
+    # V3: the next stage's opening questions the client hasn't answered yet / the stage that ended without them —
+    # a new tab opened plain chat at the end of S8 with nothing to do (Dec 2026 volunteer test)
+    pending_stage_intro: dict | None = None
+    next_stage_id: str | None = None
 
 
 @router.get("/conversation/{conversation_id}")
@@ -741,6 +764,8 @@ async def load_conversation(
     else:
         collected_data = None
 
+    pending_intro, next_stage_id = stage_transition_on_resume(state)
+
     personal_statements = state.get("personal_statements")
     updated_at = None
     if hasattr(conv, 'updated_at') and conv.updated_at:
@@ -757,6 +782,8 @@ async def load_conversation(
         updated_at=updated_at,
         couple=state.get("couple"),
         pending_tool_call=pending_card_on_resume(state) if state else None,
+        pending_stage_intro=pending_intro,
+        next_stage_id=next_stage_id,
     )
 
 

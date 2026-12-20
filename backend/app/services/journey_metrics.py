@@ -18,8 +18,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..bsd_v2.stage_intro_schema import MACRO_STAGES
-from ..bsd_v2.stage_tool_triggers import pending_card_on_resume
-from ..models import Conversation, CoupleMember, Message, ToolResponse, User
+from ..bsd_v2.stage_tool_triggers import pending_card_on_resume, stage_transition_on_resume
+from ..models import Conversation, CoupleMember, Feedback, Message, ToolResponse, User
 from ..routers.billing import user_messages_limit
 
 STEPS = [f"S{i}" for i in range(16)]
@@ -53,6 +53,12 @@ def _where(state: Dict[str, Any], completed: bool) -> Dict[str, Any]:
         return {"kind": "completed", "step": step}
     if state.get("pending_stage_intro"):
         return {"kind": "stage_intro", "step": step}
+    try:
+        _intro, next_stage = stage_transition_on_resume(state)
+    except Exception:
+        next_stage = None
+    if next_stage:  # finished the stage, the next stage's opening was not opened yet
+        return {"kind": "stage_end", "step": step, "next_stage": next_stage}
     try:
         card = pending_card_on_resume(state)
     except Exception:  # an odd old state must not break the dashboard
@@ -96,6 +102,7 @@ def compute_journey(db: Session, days: int = 30, now: Optional[datetime] = None)
     reached = defaultdict(int)
     here_now = defaultdict(int)
     stalled_here = defaultdict(int)
+    stalled_between = defaultdict(int)  # of stalled_here: finished the stage, stopped on the transition screen
     loops = defaultdict(int)
     conv_rows: List[Dict[str, Any]] = []
     last_active_by_user: Dict[int, datetime] = {}
@@ -136,10 +143,13 @@ def compute_journey(db: Session, days: int = 30, now: Optional[datetime] = None)
         for s in STEPS:
             if _idx(s) <= _idx(cur):
                 reached[s] += 1
+        where = _where(state, completed)
         if not completed:
             here_now[cur] += 1
             if stalled:
                 stalled_here[cur] += 1
+                if where["kind"] in ("stage_intro", "stage_end"):
+                    stalled_between[cur] += 1
         prev = last_active_by_user.get(c.user_id)
         last_active_by_user[c.user_id] = max(prev, last) if prev else last
         conv_rows.append({
@@ -148,7 +158,7 @@ def compute_journey(db: Session, days: int = 30, now: Optional[datetime] = None)
             "created_at": _naive(c.created_at).isoformat() if c.created_at else None,
             "last_active": last.isoformat(),
             "step": cur,
-            "where": _where(state, completed),
+            "where": where,
             "status": "completed" if completed else "stalled" if stalled else "active",
             "user_turns": user_turns,
             "most_turns_step": top_step,
@@ -169,6 +179,7 @@ def compute_journey(db: Session, days: int = 30, now: Optional[datetime] = None)
             "reached": reached.get(s, 0),
             "here_now": here_now.get(s, 0),
             "stalled_here": stalled_here.get(s, 0),
+            "stalled_between_stages": stalled_between.get(s, 0),
             "avg_turns": round(sum(t) / len(t), 1) if t else None,
             "p90_turns": _pct(t, 0.9),
             "loops": loops.get(s, 0),
@@ -212,6 +223,23 @@ def compute_journey(db: Session, days: int = 30, now: Optional[datetime] = None)
     def active_within(delta: timedelta) -> int:
         return sum(1 for t in last_active_by_user.values() if now - t <= delta)
 
+    # 👍/👎 from the stage-complete screen. The comment is text the client wrote *to the team*, not conversation text.
+    fb: Dict[str, Dict[str, Any]] = {m["id"]: {"up": 0, "down": 0, "comments": []} for m in MACRO_STAGES}
+    if conv_ids:
+        for cat, score, comment, at in (
+            db.query(Feedback.category, Feedback.score, Feedback.comment, Feedback.created_at)
+            .join(Message, Message.id == Feedback.message_id)
+            .filter(Message.conversation_id.in_(conv_ids), Feedback.category.like("stage:%"))
+            .order_by(Feedback.created_at.desc())
+        ):
+            row = fb.get((cat or "")[len("stage:"):])
+            if row is None:
+                continue
+            row["up" if score > 0 else "down"] += 1
+            if comment and len(row["comments"]) < 20:
+                row["comments"].append({"score": score, "text": comment, "at": _naive(at).isoformat() if at else None})
+    feedback_out = [{"stage_id": m["id"], "title_he": m["title_he"], **fb[m["id"]]} for m in MACRO_STAGES]
+
     total_turns_done = [r["user_turns"] for r in done]
     return {
         "generated_at": now.isoformat(),
@@ -230,6 +258,7 @@ def compute_journey(db: Session, days: int = 30, now: Optional[datetime] = None)
         },
         "macro_funnel": macro_out,
         "steps": steps_out,
+        "stage_feedback": feedback_out,
         "users": user_rows,
         "conversations": sorted(conv_rows, key=lambda r: r["last_active"], reverse=True)[:100],
         "thresholds": {"stall_hours": STALL_AFTER.total_seconds() / 3600, "loop_turns": LOOP_TURNS},

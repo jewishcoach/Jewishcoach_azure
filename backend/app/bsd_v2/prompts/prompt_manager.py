@@ -237,12 +237,18 @@ def assemble_system_prompt(current_step: str, language: str = "he", user_gender:
     # Inject only the gate relevant for THIS stage
     gates_dict = STAGE_GATES_HE if lang == "he" else STAGE_GATES_EN
     gate_content = gates_dict.get(current_step, "")
+    if ux_version >= 3 and current_step == "S1":
+        gate_content = ""  # V3 S1 is exactly one turn; the server moves to S2 on the next message
     safety_he = "**Safety:** אל תחזור על שאלות. \"אמרתי כבר\" → התנצל ועבור. שאל בלבד."
     safety_en = "**Safety:** No repeated questions. \"I already said\" → Apologize and move on. Questions only."
     gate_section = f"\n\n{gate_content}\n\n---\n\n{safety_he if lang == 'he' else safety_en}"
 
     # V3: choose between pre-tool prompt (data not yet collected) and post-tool prompt (data collected)
-    if ux_version >= 3 and (current_step in V3_STAGE_FILES or current_step in _V2_CARD_OVERLAY_FILES):
+    if ux_version >= 3 and current_step == "S1":
+        # V3 opening turn (Dec 2026 volunteer test: 10 of 33 left right after a first reply that demanded an event):
+        # one warm reflection + one easy question; the event card comes on the next turn
+        stage_content = _load_file(str(stages_dir / "v3" / "s1_opening.md")).strip()
+    elif ux_version >= 3 and (current_step in V3_STAGE_FILES or current_step in _V2_CARD_OVERLAY_FILES):
         cd = collected_data or {}
         data_key = _V3_TOOL_DATA_KEYS.get(current_step)
 

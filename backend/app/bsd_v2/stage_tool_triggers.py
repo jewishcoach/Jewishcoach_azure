@@ -459,3 +459,24 @@ def mark_matzui_summary_sent(state: Dict[str, Any]) -> Dict[str, Any]:
     """Mutate and return state so we do not re-offer matzui_summary."""
     state["_matzui_summary_sent"] = True
     return state
+
+
+def stage_transition_on_resume(state: Dict[str, Any]) -> tuple[Optional[Dict[str, Any]], Optional[str]]:
+    """(the unanswered opening questions of the next stage, the next stage id) when the client finished a
+    stage and left on the transition screen (Dec 2026: 6 of 11 drop-offs at S8/S11 were here, and resume
+    reopened the chat instead of the next stage). V3 only; (None, None) when the client is inside a stage."""
+    from .stage_intro_schema import MACRO_STAGE_END_STEPS, next_macro_stage, step_to_macro_stage
+
+    if not state or int(state.get("ux_version", 2) or 2) < 3:
+        return None, None
+    pending = state.get("pending_stage_intro")
+    if isinstance(pending, dict) and pending.get("questions"):
+        return pending, pending.get("stage_id")
+    step = state.get("current_step") or ""
+    macro = step_to_macro_stage(step)
+    if not macro or MACRO_STAGE_END_STEPS.get(macro) != step:
+        return None, None
+    last_coach = next((m for m in reversed(state.get("messages") or []) if m.get("sender") == "coach"), None)
+    if not last_coach or not (last_coach.get("internal_state") or {}).get("stage_ready_to_complete"):
+        return None, None
+    return None, next_macro_stage(macro)
