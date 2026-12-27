@@ -151,7 +151,7 @@ export function ContactForm({
         <p className="rounded-xl bg-amber-50 border border-amber-200 text-amber-900 px-4 py-3 text-sm">
           השליחה לא הצליחה. אפשר לנסות שוב, או לכתוב ישירות אל{' '}
           <a href={`mailto:${CONTACT_EMAIL}`} className="underline font-semibold">{CONTACT_EMAIL}</a>
-          {' '}או בוואטסאפ <a href="https://wa.me/972523288607" className="underline font-semibold" dir="ltr">052-3288607</a>.
+          {' '}או בוואטסאפ <a href="https://wa.me/972553107542" className="underline font-semibold" dir="ltr">055-3107542</a>.
         </p>
       ) : null}
       <button

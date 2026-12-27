@@ -144,7 +144,7 @@ export function SiteLayout() {
 
       {/* WhatsApp floating button */}
       <a
-        href="https://wa.me/972523288607"
+        href="https://wa.me/972553107542"
         target="_blank"
         rel="noreferrer"
         className="fixed bottom-6 left-6 z-50 size-16 rounded-full shadow-lg hover:scale-110 transition-transform"
