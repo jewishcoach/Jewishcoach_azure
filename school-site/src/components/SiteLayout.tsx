@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { Menu, X } from 'lucide-react'
+import { CONTACT_PHONE, PHONE_TEL, WHATSAPP_URL } from '../config'
 
 const nav: { to: string; label: string; external?: boolean }[] = [
   { to: '/', label: 'בית' },
@@ -135,6 +136,10 @@ export function SiteLayout() {
             <Link to="/contact" className="text-cyan hover:text-cyan/80 font-medium">
               טופס יצירת קשר ←
             </Link>
+            <p className="mt-2 text-white/50">
+              טלפון ווואטסאפ:{' '}
+              <a href={PHONE_TEL} className="hover:text-cyan" dir="ltr">{CONTACT_PHONE}</a>
+            </p>
           </div>
         </div>
         <div className="border-t border-white/10 text-center py-4 text-xs text-cyan/60" suppressHydrationWarning>
@@ -144,7 +149,7 @@ export function SiteLayout() {
 
       {/* WhatsApp floating button */}
       <a
-        href="https://wa.me/972553107542"
+        href={WHATSAPP_URL}
         target="_blank"
         rel="noreferrer"
         className="fixed bottom-6 left-6 z-50 size-16 rounded-full shadow-lg hover:scale-110 transition-transform"

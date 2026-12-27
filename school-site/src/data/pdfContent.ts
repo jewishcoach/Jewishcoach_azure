@@ -192,7 +192,7 @@ export const contactContent = {
   formNote: 'שדות חובה למילוי ממוקד כדי למנוע סינון ארוך של פניות',
   directTitle: 'פרטי התקשרות ישירה',
   directNote: 'למענה מהיר ללא השארת פרטים',
-  phoneLabel: 'מענה טלפוני ווצאפ:',
+  phoneLabel: 'טלפון ווואטסאפ:',
   hoursLabel: 'שעות פעילות:',
   hours: "ימים א'-ה' בין השעות 09:00 – 16:00",
   emailLabel: 'כתובת דואר אלקטרוני:',

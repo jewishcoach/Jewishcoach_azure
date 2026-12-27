@@ -1,6 +1,6 @@
 import { Hero } from '../components/ui'
 import { ContactForm } from '../components/ContactForm'
-import { CONTACT_EMAIL, CONTACT_PHONE } from '../config'
+import { CONTACT_EMAIL, CONTACT_PHONE, PHONE_TEL, WHATSAPP_URL } from '../config'
 import { contactContent } from '../data/pdfContent'
 import { Seo } from '../components/Seo'
 
@@ -26,7 +26,10 @@ export function ContactPage() {
             <p className="text-navy/50">{c.directNote}</p>
             {CONTACT_PHONE ? (
               <p>
-                <strong>{c.phoneLabel}</strong> {CONTACT_PHONE}
+                <strong>{c.phoneLabel}</strong>{' '}
+                <a href={PHONE_TEL} className="text-teal" dir="ltr">{CONTACT_PHONE}</a>
+                {' · '}
+                <a href={WHATSAPP_URL} target="_blank" rel="noreferrer" className="text-teal">לשליחת הודעה בוואטסאפ</a>
               </p>
             ) : null}
             <p>

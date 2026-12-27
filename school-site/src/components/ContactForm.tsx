@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { CONTACT_API_URL, CONTACT_EMAIL } from '../config'
+import { CONTACT_API_URL, CONTACT_EMAIL, CONTACT_PHONE, WHATSAPP_URL } from '../config'
 
 export type ContactSubject =
   | 'personal-coach'
@@ -151,7 +151,7 @@ export function ContactForm({
         <p className="rounded-xl bg-amber-50 border border-amber-200 text-amber-900 px-4 py-3 text-sm">
           השליחה לא הצליחה. אפשר לנסות שוב, או לכתוב ישירות אל{' '}
           <a href={`mailto:${CONTACT_EMAIL}`} className="underline font-semibold">{CONTACT_EMAIL}</a>
-          {' '}או בוואטסאפ <a href="https://wa.me/972553107542" className="underline font-semibold" dir="ltr">055-3107542</a>.
+          {' '}או בוואטסאפ <a href={WHATSAPP_URL} className="underline font-semibold" dir="ltr">{CONTACT_PHONE}</a>.
         </p>
       ) : null}
       <button
