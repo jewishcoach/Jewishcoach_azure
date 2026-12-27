@@ -7,7 +7,9 @@ from datetime import datetime
 
 import markdown
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from urllib.parse import quote
+
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 import db
@@ -104,6 +106,9 @@ async def blog_index(request: Request, q: str = "", category: str = ""):
 async def blog_post(request: Request, slug: str):
     post = db.get_post(slug)
     if not post or post.status != "published":
+        target = db.redirect_for(slug)  # an article merged into another one
+        if target:
+            return RedirectResponse(f"/api/blog/{quote(target)}", status_code=301)
         return HTMLResponse("<h1>404 — הדף לא נמצא</h1>", status_code=404)
 
     content_html = _md_to_html(post.content)

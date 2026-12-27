@@ -63,6 +63,12 @@ CREATE TABLE IF NOT EXISTS rankita_posts (
     external_id TEXT PRIMARY KEY,
     slug TEXT NOT NULL REFERENCES blog_posts(slug) ON DELETE CASCADE
 );
+-- An article merged into another one: its URL answers with a 301 to the merged article
+CREATE TABLE IF NOT EXISTS blog_redirects (
+    from_slug TEXT PRIMARY KEY,
+    to_slug TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 """
 
 
@@ -254,3 +260,40 @@ def link_rankita(external_id: str, slug: str):
 
 
 _rankita_memory: dict[str, str] = {}
+_redirects_memory: dict[str, str] = {}
+
+
+def redirect_for(slug: str) -> str | None:
+    """The slug a merged article's URL now redirects to, if any."""
+    if _use_memory:
+        return _redirects_memory.get(slug)
+    cache_key = f"redirect:{slug}"
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached or None
+    with _get_pool().connection() as conn:
+        row = conn.execute("SELECT to_slug FROM blog_redirects WHERE from_slug = %s", (slug,)).fetchone()
+    _cache_set(cache_key, row[0] if row else "")
+    return row[0] if row else None
+
+
+def add_redirects(from_slugs: list[str], to_slug: str):
+    """301 each slug to to_slug; slugs that redirected to one of them now go straight to to_slug (no chains)."""
+    _cache_clear()
+    from_slugs = [s for s in from_slugs if s and s != to_slug]
+    if _use_memory:
+        for k, v in list(_redirects_memory.items()):
+            if v in from_slugs:
+                _redirects_memory[k] = to_slug
+        _redirects_memory.update({s: to_slug for s in from_slugs})
+        _redirects_memory.pop(to_slug, None)
+        return
+    with _get_pool().connection() as conn:
+        for s in from_slugs:
+            conn.execute(
+                "INSERT INTO blog_redirects (from_slug, to_slug) VALUES (%s, %s) ON CONFLICT (from_slug) DO UPDATE SET to_slug = EXCLUDED.to_slug",
+                (s, to_slug),
+            )
+        conn.execute("UPDATE blog_redirects SET to_slug = %s WHERE to_slug = ANY(%s)", (to_slug, from_slugs))
+        conn.execute("DELETE FROM blog_redirects WHERE from_slug = %s", (to_slug,))  # the merged article itself is live
+        conn.commit()

@@ -1,8 +1,11 @@
 """Receives articles from Rankita (custom-site integration) into this blog.
 
 Rankita POSTs each article signed as  Rankita-Signature: t=<unix>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>.
-Events: test, article.published, article.updated. Test articles are saved as drafts;
+Events: test, article.published, article.updated, article.merged. Test articles are saved as drafts;
 the rest are published unless RANKITA_PUBLISH_MODE=draft.
+article.merged (several articles on one topic became one): `merge` = {"keeper_url", "redirect_from": [urls]}.
+The article replaces the post at keeper_url (its URL, author, date and cover stay); each redirect_from post leaves
+the blog index and the sitemap and its URL answers with a 301 to the keeper.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ import json
 import os
 import time
 from datetime import datetime
+from urllib.parse import unquote, urlparse
 
 from fastapi import APIRouter, HTTPException, Request
 
@@ -54,6 +58,9 @@ async def receive(request: Request):
     if not article or not article.get("id") or not article.get("slug"):
         raise HTTPException(status_code=400, detail="missing article")
 
+    if event == "article.merged":
+        return _merge(article, payload.get("merge") or {})
+
     slug = db.rankita_slug(article["id"])
     existing = db.get_post(slug) if slug else None
     if not existing:
@@ -93,3 +100,47 @@ async def receive(request: Request):
 
     published = fields["status"] == "published"
     return {"ok": True, "status": fields["status"], "url": f"{BASE_URL}/api/blog/{slug}" if published else None}
+
+
+def _slug_of(url: str) -> str:
+    return unquote(urlparse(url or "").path).rstrip("/").rsplit("/", 1)[-1]
+
+
+def _merge(article: dict, merge: dict):
+    keeper = _slug_of(merge.get("keeper_url") or "")
+    if not keeper:
+        raise HTTPException(status_code=400, detail="missing merge.keeper_url")
+    content = article.get("content_markdown") or ""
+    fields = {
+        "title": article["title"],
+        "content": content,
+        "excerpt": article.get("meta_description") or content[:200],
+        "meta_title": article.get("meta_title") or article["title"],
+        "meta_description": article.get("meta_description"),
+        "cover_image": article.get("cover_image_url"),  # None keeps the keeper's cover
+        "status": "published",
+    }
+    if article.get("category") in CATEGORY_LABELS:
+        fields["category"] = article["category"]
+    existing = db.get_post(keeper)
+    if existing:
+        if existing.status != "published":
+            fields["published_at"] = existing.published_at or datetime.utcnow().isoformat()
+        db.update_post(keeper, fields)
+    else:
+        db.create_post(BlogPost(
+            slug=keeper,
+            word_count=len(content.split()),
+            published_at=datetime.utcnow().isoformat(),
+            keyword=article.get("keyword") or "",
+            language=article.get("language") or "he",
+            category=fields.pop("category", "coaching"),
+            **fields,
+        ))
+    db.link_rankita(article["id"], keeper)  # later updates of this article land on the keeper
+    donors = [s for s in (_slug_of(u) for u in merge.get("redirect_from") or []) if s and s != keeper]
+    for s in donors:
+        if db.get_post(s):
+            db.update_post(s, {"status": "draft"})  # out of the index and the sitemap; the content stays
+    db.add_redirects(donors, keeper)
+    return {"ok": True, "status": "published", "url": f"{BASE_URL}/api/blog/{keeper}", "redirected": donors}

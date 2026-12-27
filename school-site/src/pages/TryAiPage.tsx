@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { APP_URL } from '../config'
 import { Seo } from '../components/Seo'
 
@@ -79,6 +79,41 @@ function IntroVideo() {
   )
 }
 
+// Once the button under the hero scrolls away, the same button stays at the bottom of the screen; it hides again
+// while the closing button is in view. Hidden until the browser measures, so the prerendered HTML matches.
+function StickyCta() {
+  const [show, setShow] = useState(false)
+  useEffect(() => {
+    const top = document.getElementById('start-cta')
+    const end = document.getElementById('final-cta')
+    if (!top || !end) return
+    let topVisible = true
+    let endVisible = false
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (e.target === top) topVisible = e.isIntersecting || e.boundingClientRect.top > 0
+        else endVisible = e.isIntersecting
+      }
+      setShow(!topVisible && !endVisible)
+    })
+    io.observe(top)
+    io.observe(end)
+    return () => io.disconnect()
+  }, [])
+  return (
+    <a
+      href={APP_URL}
+      target="_blank"
+      rel="noreferrer"
+      aria-hidden={!show}
+      tabIndex={show ? 0 : -1}
+      className={`fixed bottom-6 right-6 sm:right-auto sm:left-1/2 sm:-translate-x-1/2 z-40 inline-flex items-center justify-center h-16 rounded-full bg-cyan text-navy text-lg sm:text-xl font-medium px-8 sm:px-16 shadow-lg hover:brightness-90 transition duration-300 ${show ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4 pointer-events-none'}`}
+    >
+      אני רוצה להתחיל
+    </a>
+  )
+}
+
 export function TryAiPage() {
   return (
     <>
@@ -120,6 +155,7 @@ export function TryAiPage() {
       {/* ── CTA bar ── */}
       <section className="bg-navy text-center py-7 px-4">
         <a
+          id="start-cta"
           href={APP_URL}
           target="_blank"
           rel="noreferrer"
@@ -161,7 +197,7 @@ export function TryAiPage() {
       </section>
 
       {/* ── איך AI משתלב בתוך השיטה? ── */}
-      <section className="relative bg-navy px-4 py-14 sm:py-20 overflow-visible">
+      <section className="relative bg-navy px-4 py-14 sm:py-20 lg:pb-0 overflow-visible">
         {/* Speech bubble — floats above the section */}
         <div className="absolute left-1/2 -translate-x-1/2 -top-16 z-10">
           <div className="bg-white rounded-2xl shadow-lg px-8 py-5 max-w-sm text-center">
@@ -175,7 +211,8 @@ export function TryAiPage() {
 
         <div className="mx-auto max-w-7xl flex flex-col lg:flex-row-reverse items-end gap-0 pt-12 lg:pt-0">
           {/* Visually LEFT — Benny portrait cutout, overflows upward */}
-          <div className="flex-shrink-0 lg:w-[40%] relative self-end lg:-mt-28">
+          {/* The photo stands on the section's bottom edge; its shadow is cut there so it doesn't spill into the next section */}
+          <div className="flex-shrink-0 lg:w-[40%] relative self-end lg:-mt-28 lg:[clip-path:inset(-200px_-200px_0_-200px)]">
             <img src="/images/benny-cutout.png" alt="בני גל" className="w-full h-auto max-w-[500px] mx-auto drop-shadow-2xl" />
           </div>
 
@@ -309,6 +346,7 @@ export function TryAiPage() {
             עכשיו זמינה עבורך בכל רגע.
           </p>
           <a
+            id="final-cta"
             href={APP_URL}
             target="_blank"
             rel="noreferrer"
@@ -319,6 +357,7 @@ export function TryAiPage() {
         </div>
       </section>
 
+      <StickyCta />
     </>
   )
 }
