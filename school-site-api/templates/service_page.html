@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+
+{% block structured_data %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Service",
+  "name": {{ page.title | tojson }},
+  "description": {{ description | tojson }},
+  "url": {{ canonical_url | tojson }},
+  "areaServed": "IL",
+  "inLanguage": "he",
+  "provider": {
+    "@type": "Organization",
+    "name": "בית הספר לאימון יהודי BSD",
+    "url": {{ base_url | tojson }},
+    "telephone": "+972-55-310-7542"
+  }
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {"@type": "ListItem", "position": 1, "name": "בית", "item": {{ base_url | tojson }}},
+    {"@type": "ListItem", "position": 2, "name": {{ page.title | tojson }}, "item": {{ canonical_url | tojson }}}
+  ]
+}
+</script>
+{% if faq_items %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {% for faq in faq_items %}
+    {"@type": "Question", "name": {{ faq.question | tojson }}, "acceptedAnswer": {"@type": "Answer", "text": {{ faq.answer | tojson }}}}{% if not loop.last %},{% endif %}
+    {% endfor %}
+  ]
+}
+</script>
+{% endif %}
+{% endblock %}
+
+{% block extra_styles %}
+.page-header { padding: 3rem 0 1.5rem; text-align: center; }
+.page-title { font-size: 2.75rem; line-height: 1.15; margin-bottom: 1.25rem; color: var(--navy); }
+.page-body { padding-bottom: 2rem; }
+.page-body h2 { font-family: 'Karantina', system-ui; font-size: 2rem; margin: 2rem 0 0.75rem; color: var(--navy); }
+.page-body h3 { font-size: 1.25rem; font-weight: 600; margin: 1.5rem 0 0.5rem; }
+.page-body p { margin-bottom: 1rem; }
+.page-body ul, .page-body ol { margin: 0 0 1rem; padding-right: 1.5rem; }
+.page-body li { margin-bottom: 0.5rem; }
+.page-body strong { color: var(--navy); }
+.page-body a { color: var(--teal); }
+.cta-btn {
+  display: inline-block; background: var(--cyan); color: var(--navy); font-weight: 600; font-size: 1.1rem;
+  padding: 0.8rem 2.5rem; border-radius: 9999px; text-decoration: none;
+}
+.cta-btn:hover { filter: brightness(0.9); text-decoration: none; }
+.page-cta { background: var(--navy); color: #fff; text-align: center; border-radius: 1rem; padding: 2rem 1.25rem; margin: 1rem 0 4rem; }
+.page-cta h2 { font-family: 'Karantina', system-ui; font-size: 2rem; color: var(--cyan); margin-bottom: 0.5rem; }
+.page-cta p { opacity: 0.85; margin-bottom: 1.25rem; }
+.page-cta .contact-line { margin: 1rem 0 0; font-size: 0.95rem; }
+.page-cta .contact-line a { color: var(--cyan); }
+{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div class="page-header">
+    <h1 class="page-title font-display">{{ page.title }}</h1>
+    <a href="/programs/find-coach" class="cta-btn">להתאמת מאמן או מאמנת</a>
+  </div>
+
+  <article class="page-body">
+    {{ content_html | safe }}
+  </article>
+
+  <div class="page-cta">
+    <h2>מתחילים בשיחת התאמה</h2>
+    <p>משאירים פרטים, ובית הספר מתאים לכם מאמן או מאמנת מבוגרי BSD.</p>
+    <a href="/programs/find-coach" class="cta-btn">להתאמת מאמן או מאמנת</a>
+    <p class="contact-line">
+      או בטלפון ובוואטסאפ: <a href="tel:+972553107542" dir="ltr">055-3107542</a>
+      · <a href="https://wa.me/972553107542" target="_blank" rel="noreferrer">לשליחת הודעה</a>
+      · ימים א'–ה', 09:00–16:00
+    </p>
+  </div>
+</div>
+{% endblock %}

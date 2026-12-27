@@ -72,6 +72,14 @@ async def sitemap_xml():
     <priority>0.7</priority>
   </url>""")
 
+    for page in db.list_pages():
+        urls.append(f"""  <url>
+    <loc>{BASE_URL}/api/pages/{page['slug']}</loc>
+    <lastmod>{(page['updated_at'] or '')[:10]}</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>""")
+
     xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 {chr(10).join(urls)}

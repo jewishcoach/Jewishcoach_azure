@@ -19,6 +19,7 @@ router = APIRouter(prefix="/api", tags=["blog-render"])
 BASE_URL = os.environ.get("BASE_URL", "https://www.bsdcoaching.co.il")
 
 templates = Jinja2Templates(directory="templates")
+templates.env.globals["site_pages"] = db.list_pages  # the footer lists the service pages
 
 
 def _extract_faq(html: str) -> list[dict[str, str]]:
@@ -139,5 +140,29 @@ async def blog_post(request: Request, slug: str):
         "base_url": BASE_URL,
         "og_type": "article",
         "og_image": cover,
+        "year": datetime.utcnow().year,
+    })
+
+
+@router.get("/pages/{slug}", response_class=HTMLResponse)
+async def service_page(request: Request, slug: str):
+    """A service page from Rankita: the page title is the only H1, a matching button and the phone close it."""
+    page = db.get_page(slug)
+    if not page:
+        return HTMLResponse("<h1>404 — הדף לא נמצא</h1>", status_code=404)
+    content_html = _md_to_html(page["content"])
+    content_html = re.sub(r"^\s*<h1\b[^>]*>.*?</h1>", "", content_html, count=1, flags=re.S)  # the template shows the title
+    content_html = re.sub(r"<(/?)h1\b", r"<\1h2", content_html)
+    return templates.TemplateResponse("service_page.html", {
+        "request": request,
+        "page": page,
+        "content_html": content_html,
+        "faq_items": _extract_faq(content_html),
+        "title": _page_title(page["meta_title"] or page["title"]),
+        "description": page["meta_description"] or re.sub(r"<[^>]+>", "", content_html)[:160],
+        "canonical_url": f"{BASE_URL}/api/pages/{slug}",
+        "base_url": BASE_URL,
+        "og_type": "website",
+        "og_image": f"{BASE_URL}/images/hero-bg.png",
         "year": datetime.utcnow().year,
     })

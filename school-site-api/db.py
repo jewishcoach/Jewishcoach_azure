@@ -63,6 +63,18 @@ CREATE TABLE IF NOT EXISTS rankita_posts (
     external_id TEXT PRIMARY KEY,
     slug TEXT NOT NULL REFERENCES blog_posts(slug) ON DELETE CASCADE
 );
+-- Service pages from Rankita (event page.published), at /api/pages/<slug>
+CREATE TABLE IF NOT EXISTS site_pages (
+    id TEXT PRIMARY KEY,
+    slug TEXT UNIQUE NOT NULL,
+    title TEXT NOT NULL,
+    meta_title TEXT,
+    meta_description TEXT,
+    content TEXT NOT NULL DEFAULT '',
+    language TEXT NOT NULL DEFAULT 'he',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 -- An article merged into another one: its URL answers with a 301 to the merged article
 CREATE TABLE IF NOT EXISTS blog_redirects (
     from_slug TEXT PRIMARY KEY,
@@ -261,6 +273,70 @@ def link_rankita(external_id: str, slug: str):
 
 _rankita_memory: dict[str, str] = {}
 _redirects_memory: dict[str, str] = {}
+_pages_memory: dict[str, dict] = {}
+
+_PAGE_COLS = ("id", "slug", "title", "meta_title", "meta_description", "content", "language", "created_at", "updated_at")
+
+
+def _page_row(row) -> dict:
+    d = dict(zip(_PAGE_COLS, row))
+    for k in ("created_at", "updated_at"):
+        d[k] = d[k].isoformat() if hasattr(d[k], "isoformat") else d[k]
+    return d
+
+
+def save_page(page: dict) -> str:
+    """Create or update a service page (same id = same page, its URL stays); returns its slug."""
+    _cache_clear()
+    pid, slug = str(page["id"]), page["slug"]
+    fields = {k: page.get(k) for k in ("title", "meta_title", "meta_description", "content")}
+    fields["language"] = page.get("language") or "he"
+    if _use_memory:
+        existing = _pages_memory.get(pid)
+        if existing:
+            slug = existing["slug"]
+        elif any(p["slug"] == slug for p in _pages_memory.values()):
+            slug = f"{slug}-{pid[:6]}"
+        now = datetime.utcnow().isoformat()
+        _pages_memory[pid] = {**(existing or {"created_at": now}), **fields, "id": pid, "slug": slug, "updated_at": now}
+        return slug
+    with _get_pool().connection() as conn:
+        row = conn.execute("SELECT slug FROM site_pages WHERE id = %s", (pid,)).fetchone()
+        if row:
+            slug = row[0]
+            conn.execute(
+                """UPDATE site_pages SET title=%s, meta_title=%s, meta_description=%s, content=%s, language=%s, updated_at=NOW()
+                   WHERE id=%s""",
+                (fields["title"], fields["meta_title"], fields["meta_description"], fields["content"], fields["language"], pid),
+            )
+        else:
+            if conn.execute("SELECT 1 FROM site_pages WHERE slug = %s", (slug,)).fetchone():
+                slug = f"{slug}-{pid[:6]}"
+            conn.execute(
+                """INSERT INTO site_pages (id, slug, title, meta_title, meta_description, content, language)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s)""",
+                (pid, slug, fields["title"], fields["meta_title"], fields["meta_description"], fields["content"], fields["language"]),
+            )
+        conn.commit()
+    return slug
+
+
+def get_page(slug: str) -> dict | None:
+    return next((p for p in list_pages() if p["slug"] == slug), None)
+
+
+def list_pages() -> list[dict]:
+    cached = _cache_get("pages")
+    if cached is not None:
+        return cached
+    if _use_memory:
+        pages = sorted(_pages_memory.values(), key=lambda p: p["created_at"])
+    else:
+        with _get_pool().connection() as conn:
+            rows = conn.execute(f"SELECT {', '.join(_PAGE_COLS)} FROM site_pages ORDER BY created_at").fetchall()
+        pages = [_page_row(r) for r in rows]
+    _cache_set("pages", pages)
+    return pages
 
 
 def redirect_for(slug: str) -> str | None:

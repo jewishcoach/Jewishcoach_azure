@@ -78,6 +78,10 @@
       font-size: 0.75rem; color: rgba(3,255,230,0.6);
     }
 
+    .footer-services { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem 1.25rem; margin-bottom: 0.75rem; font-size: 0.85rem; }
+    .footer-services a { color: rgba(255,255,255,0.6); }
+    .footer-services a:hover { color: var(--cyan); }
+
     /* Content */
     .container { max-width: 48rem; margin: 0 auto; padding: 0 1rem; }
 
@@ -95,7 +99,7 @@
         <a href="/bsd-ai">אימון יהודי AI</a>
         <a href="/programs/personal">מסלולים</a>
         <a href="/book">הספר</a>
-        <a href="/api/blog" class="active">בלוג</a>
+        <a href="/api/blog"{% if not page %} class="active"{% endif %}>בלוג</a>
         <a href="/testimonials">המלצות</a>
         <a href="/about">אודות</a>
         <a href="/contact">צור קשר</a>
@@ -109,6 +113,12 @@
   </main>
 
   <footer class="site-footer">
+    {% set _pages = site_pages() %}
+    {% if _pages %}
+    <nav class="footer-services" aria-label="שירותים">
+      {% for sp in _pages %}<a href="/api/pages/{{ sp.slug }}">{{ sp.title }}</a>{% endfor %}
+    </nav>
+    {% endif %}
     © {{ year }} אימון יהודי | שיטת BSD של בני גל. כל הזכויות שמורות.
   </footer>
 </body>

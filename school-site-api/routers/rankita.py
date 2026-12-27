@@ -1,11 +1,13 @@
 """Receives articles from Rankita (custom-site integration) into this blog.
 
 Rankita POSTs each article signed as  Rankita-Signature: t=<unix>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>.
-Events: test, article.published, article.updated, article.merged. Test articles are saved as drafts;
+Events: test, article.published, article.updated, article.merged, page.published. Test articles are saved as drafts;
 the rest are published unless RANKITA_PUBLISH_MODE=draft.
 article.merged (several articles on one topic became one): `merge` = {"keeper_url", "redirect_from": [urls]}.
 The article replaces the post at keeper_url (its URL, author, date and cover stay); each redirect_from post leaves
 the blog index and the sitemap and its URL answers with a 301 to the keeper.
+page.published (a service page): `page` = {id, slug, title, meta_title, meta_description, content_markdown, ...},
+`article` is null. Saved as a landing page at /api/pages/<slug> (same id = same page and URL), listed in the sitemap.
 """
 
 from __future__ import annotations
@@ -54,7 +56,9 @@ async def receive(request: Request):
     payload = json.loads(raw)
     event, article = payload.get("event"), payload.get("article")
     if event == "test" and not article:
-        return {"ok": True}
+        return {"ok": True, "supports": ["update", "merge", "pages"]}
+    if event == "page.published":
+        return _page(payload.get("page") or {})
     if not article or not article.get("id") or not article.get("slug"):
         raise HTTPException(status_code=400, detail="missing article")
 
@@ -144,3 +148,10 @@ def _merge(article: dict, merge: dict):
             db.update_post(s, {"status": "draft"})  # out of the index and the sitemap; the content stays
     db.add_redirects(donors, keeper)
     return {"ok": True, "status": "published", "url": f"{BASE_URL}/api/blog/{keeper}", "redirected": donors}
+
+
+def _page(page: dict):
+    if not page.get("id") or not page.get("slug") or not page.get("title"):
+        raise HTTPException(status_code=400, detail="missing page")
+    slug = db.save_page({**page, "content": page.get("content_markdown") or ""})
+    return {"ok": True, "status": "published", "url": f"{BASE_URL}/api/pages/{slug}"}
