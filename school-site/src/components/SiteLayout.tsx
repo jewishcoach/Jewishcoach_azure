@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { Menu, X } from 'lucide-react'
 import { CONTACT_PHONE, PHONE_TEL, WHATSAPP_URL } from '../config'
@@ -24,6 +24,12 @@ function NavLink({ item, className, onClick }: { item: typeof nav[number]; class
 export function SiteLayout() {
   const [open, setOpen] = useState(false)
   const location = useLocation()
+  // Meta Pixel: the page load already counted one PageView; count each in-app navigation after it
+  const firstView = useRef(true)
+  useEffect(() => {
+    if (firstView.current) { firstView.current = false; return }
+    window.fbq?.('track', 'PageView')
+  }, [location.pathname])
 
   return (
     <div className="min-h-screen flex flex-col" dir="rtl">

@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-7Q5D9JSF4P"></script>
   <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-7Q5D9JSF4P');</script>
+  <!-- Meta Pixel "BSD אתר" (Dec 30): PageView, Lead when a contact form is sent, Contact on a phone/WhatsApp tap -->
+  <script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','1588873493001730');fbq('track','PageView');document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;var h=a.getAttribute('href')||'';if(h.indexOf('tel:')===0)fbq('track','Contact',{method:'phone'});else if(/wa\.me|whatsapp\.com/.test(h))fbq('track','Contact',{method:'whatsapp'});},true);</script>
   <title>{{ title }}</title>
   <meta name="description" content="{{ description }}" />
   <link rel="canonical" href="{{ canonical_url }}" />

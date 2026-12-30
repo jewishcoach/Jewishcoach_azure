@@ -58,6 +58,7 @@ export function ContactForm({
         }),
       })
       if (!res.ok) throw new Error(String(res.status))
+      window.fbq?.('track', 'Lead', { content_name: topic })
       setSent(true)
     } catch {
       setFailed(true)

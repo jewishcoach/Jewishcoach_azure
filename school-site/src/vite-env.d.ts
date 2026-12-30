@@ -11,3 +11,8 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+// Meta Pixel, loaded in index.html
+interface Window {
+  fbq?: (...args: unknown[]) => void
+}
