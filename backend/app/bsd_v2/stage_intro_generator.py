@@ -13,6 +13,7 @@ from typing import Any
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from ..bsd.llm import get_azure_chat_llm_4o_mini
+from .addressee import address_line
 from .stage_intro_schema import (
     MACRO_STAGES,
     IntroAnswerOption,
@@ -148,6 +149,7 @@ async def _generate_insight_card(
 
 נתונים שנאספו בשלב הזה:
 {collected_str}"""
+    context += address_line(state, "he" if is_he else "en")
 
     system_prompt = INSIGHT_CARD_PROMPT_HE if is_he else INSIGHT_CARD_PROMPT_EN
     llm = get_azure_chat_llm_4o_mini()
@@ -369,6 +371,7 @@ async def generate_stage_intro(
 {context_summary}
 
 {"צור 1-3 שאלות פתיחה מובנות לשלב הזה עם 4-6 אפשרויות תשובה לכל שאלה." if is_he else "Generate 1-3 structured opening questions for this stage with 4-6 answer options each."}"""
+    user_message += address_line(state, language)
 
     llm = get_azure_chat_llm_4o_mini()
     structured_llm = llm.with_structured_output(
@@ -394,7 +397,7 @@ async def generate_stage_intro(
     except Exception:
         logger.exception("Failed to generate stage intro questions for %s", target_macro_id)
 
-    return _fallback_intro(macro, target_macro_id, is_he)
+    return _fallback_intro(macro, target_macro_id, is_he, fem=state.get("_user_gender") == "female")
 
 
 def _build_context_summary(collected: dict[str, Any], is_he: bool) -> str:
@@ -438,7 +441,7 @@ def _build_context_summary(collected: dict[str, Any], is_he: bool) -> str:
 
 
 def _fallback_intro(
-    macro: dict, target_macro_id: str, is_he: bool
+    macro: dict, target_macro_id: str, is_he: bool, fem: bool = False
 ) -> StageIntroPayload:
     """Fallback intro when LLM call fails."""
     title = macro["title_he"] if is_he else macro["title_en"]
@@ -446,7 +449,7 @@ def _fallback_intro(
         stage_id=target_macro_id,
         stage_title=title,
         intro_text=(
-            f"בוא נתחיל את שלב ה{title}"
+            (f"בואי נתחיל את שלב ה{title}" if fem else f"בוא נתחיל את שלב ה{title}")
             if is_he
             else f"Let's begin the {title} stage"
         ),
@@ -454,14 +457,14 @@ def _fallback_intro(
             IntroQuestion(
                 id="q1",
                 prompt=(
-                    "מה אתה מרגיש לקראת השלב הזה?"
+                    ("מה את מרגישה לקראת השלב הזה?" if fem else "מה אתה מרגיש לקראת השלב הזה?")
                     if is_he
                     else "How do you feel about this stage?"
                 ),
                 options=[
-                    IntroAnswerOption(id="opt_1", label="סקרן" if is_he else "Curious"),
-                    IntroAnswerOption(id="opt_2", label="מוכן" if is_he else "Ready"),
-                    IntroAnswerOption(id="opt_3", label="חושש קצת" if is_he else "A bit apprehensive"),
+                    IntroAnswerOption(id="opt_1", label=("סקרנית" if fem else "סקרן") if is_he else "Curious"),
+                    IntroAnswerOption(id="opt_2", label=("מוכנה" if fem else "מוכן") if is_he else "Ready"),
+                    IntroAnswerOption(id="opt_3", label=("חוששת קצת" if fem else "חושש קצת") if is_he else "A bit apprehensive"),
                     IntroAnswerOption(id="opt_4", label="משהו אחר" if is_he else "Something else"),
                 ],
                 multi_select=False,

@@ -4,6 +4,8 @@ import { Heart } from 'lucide-react';
 interface OnboardingScreenProps {
   onComplete: (emotions: string[], domain: string, freeText?: string) => void;
   gender?: string | null;
+  /** the name the client asked to be called by — opens the heading */
+  name?: string | null;
   /** couple process (pilot) — shown only when the user may open one */
   onStartCouple?: () => void;
 }
@@ -40,7 +42,7 @@ const DOMAIN_OPTIONS = [
   'אחר',
 ];
 
-export function OnboardingScreen({ onComplete, gender, onStartCouple }: OnboardingScreenProps) {
+export function OnboardingScreen({ onComplete, gender, name, onStartCouple }: OnboardingScreenProps) {
   const fem = gender === 'female';
   const emotionOptions = fem ? EMOTION_OPTIONS_F : EMOTION_OPTIONS;
   const [selectedEmotion, setSelectedEmotion] = useState<string>('');
@@ -102,7 +104,7 @@ export function OnboardingScreen({ onComplete, gender, onStartCouple }: Onboardi
             className="text-[40px] text-[#2d4658] leading-[77px]"
             style={{ fontFamily: "'Karantina', cursive" }}
           >
-            {fem ? 'בואי נפגוש את המקום שבו את נמצאת היום.' : 'בוא נפגוש את המקום שבו אתה נמצא היום.'}
+            {name ? `${name}, ` : ''}{fem ? 'בואי נפגוש את המקום שבו את נמצאת היום.' : 'בוא נפגוש את המקום שבו אתה נמצא היום.'}
           </h1>
           <p
             className="text-base text-[#2d4658] leading-[29px]"
@@ -275,7 +277,7 @@ export function OnboardingScreen({ onComplete, gender, onStartCouple }: Onboardi
             `}
             style={{ fontFamily: "'Heebo', sans-serif" }}
           >
-            {step < 3 ? 'המשך לצעד הבא' : 'בוא נתחיל'}
+            {step < 3 ? 'המשך לצעד הבא' : fem ? 'בואי נתחיל' : 'בוא נתחיל'}
           </button>
         </div>
 

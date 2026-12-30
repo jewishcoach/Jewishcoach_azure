@@ -22,12 +22,16 @@ interface StageCompleteScreenProps {
   continueLabel?: string;
   nextStepText?: string;
   extraAction?: { label: string; onClick: () => void };
+  /** the client's gender and name (Dec 2026): this screen was masculine-only and impersonal */
+  gender?: string | null;
+  name?: string | null;
 }
 
 export function StageCompleteScreen({
-  summary, onContinue, language, userMessages, conversationId, continueLabel, nextStepText, extraAction,
+  summary, onContinue, language, userMessages, conversationId, continueLabel, nextStepText, extraAction, gender, name,
 }: StageCompleteScreenProps) {
   const isHe = language.startsWith('he');
+  const fem = gender === 'female';
   const { getToken } = useAuth();
   const [personalStatement, setPersonalStatement] = useState('');
   const [deepView, setDeepView] = useState<DeepViewLetter | null>(null);
@@ -129,7 +133,7 @@ export function StageCompleteScreen({
           style={{ fontFamily: "'Karantina', cursive", lineHeight: '77px' }}
         >
           {isHe
-            ? `סיימת את שלב ״${summary.stage_title}״`
+            ? `${name ? `${name}, ` : ''}סיימת את שלב ״${summary.stage_title}״`
             : `You completed the "${summary.stage_title}" stage`}
         </h2>
 
@@ -180,7 +184,7 @@ export function StageCompleteScreen({
                 type="text"
                 value={personalStatement}
                 onChange={(e) => setPersonalStatement(e.target.value)}
-                placeholder={isHe ? 'כתוב את המשפט שלך כאן' : 'Write your statement here'}
+                placeholder={isHe ? (fem ? 'כתבי את המשפט שלך כאן' : 'כתוב את המשפט שלך כאן') : 'Write your statement here'}
                 className="w-full mt-1 px-4 py-3 rounded-xl border border-[#00a696] text-sm text-[#2d4658]
                            placeholder:text-[rgba(45,70,88,0.4)] focus:outline-none
                            shadow-[0px_0px_6.7px_0px_rgba(0,0,0,0.08)] text-right"
@@ -192,7 +196,7 @@ export function StageCompleteScreen({
           {/* Card footer */}
           <div className="bg-[#2d4658] px-4 py-3 text-center">
             <p className="text-[13px] font-semibold text-white" style={{ fontFamily: "'Heebo', sans-serif" }}>
-              {isHe ? 'אתה יכול ללכת ולחזור מתי שתרצה המידע ישמר אוטומטית' : 'You can come and go anytime. Data is saved automatically.'}
+              {isHe ? (fem ? 'את יכולה ללכת ולחזור מתי שתרצי. המידע נשמר אוטומטית.' : 'אתה יכול ללכת ולחזור מתי שתרצה. המידע נשמר אוטומטית.') : 'You can come and go anytime. Data is saved automatically.'}
             </p>
           </div>
         </div>
@@ -390,13 +394,13 @@ export function StageCompleteScreen({
               ) : (
                 <>
                   <Gift size={18} />
-                  <span>{isHe ? 'קבל את המתנה מבני' : 'Receive Beni\'s gift'}</span>
+                  <span>{isHe ? (fem ? 'קבלי את המתנה מבני' : 'קבל את המתנה מבני') : 'Receive Beni\'s gift'}</span>
                 </>
               )}
             </button>
             {giftError && (
               <p className="text-sm text-red-500" style={{ fontFamily: "'Heebo', sans-serif" }}>
-                {isHe ? 'משהו השתבש, נסה שוב' : 'Something went wrong, try again'}
+                {isHe ? (fem ? 'משהו השתבש, נסי שוב' : 'משהו השתבש, נסה שוב') : 'Something went wrong, try again'}
               </p>
             )}
             <div className="flex items-center gap-2">

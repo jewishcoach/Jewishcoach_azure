@@ -21,6 +21,7 @@ from ..bsd.llm import get_azure_chat_llm, get_azure_chat_llm_4o_mini
 from .state_schema_v2 import add_message, get_conversation_history
 from .prompt_compact import SYSTEM_PROMPT_COMPACT_HE, SYSTEM_PROMPT_COMPACT_EN
 from .prompts.prompt_manager import assemble_system_prompt
+from .addressee import name_instruction, stamp as stamp_addressee
 from .response_schema import CoachResponseSchema
 from .station_checkpoint import (
     build_session_flow_prompt_addon,
@@ -257,6 +258,7 @@ def _get_system_prompt(
                 prompt += "\n\n**מגדר:** המתאמן/ת היא אישה - פנה ב'את'." if user_gender == "female" else "\n\n**מגדר:** המתאמן/ת הוא גבר - פנה ב'אתה'."
             else:
                 prompt += f"\n\n**Gender:** Coachee is {user_gender}."
+        prompt += name_instruction(state.get("_user_name"), language)
         prompt += build_session_flow_prompt_addon(state, language)
         logger.info("[PROMPT] Using compact mode")
         return prompt
@@ -268,7 +270,7 @@ def _get_system_prompt(
     # The station-checkpoint instruction (build_station_wrap_instruction) is no longer added: its commit step
     # (maybe_commit_station_checkpoint) is never called, so after 10 minutes every turn told the model to "summarize the
     # floor" and point to a mission card that no UI shows — it drove long recaps at stage transitions
-    return assembled + build_session_flow_prompt_addon(state, language)
+    return assembled + name_instruction(state.get("_user_name"), language) + build_session_flow_prompt_addon(state, language)
 
 
 # A paradigm is an inner rule ("עדיף לשתוק", "אני חייב...", "אם אדבר זה יחמיר"); a sentence
@@ -4451,6 +4453,7 @@ async def handle_conversation(
     language: str = "he",
     user_gender: Optional[str] = None,
     conversation_id: Optional[int] = None,
+    user_name: Optional[str] = None,
 ) -> Tuple[str, Dict[str, Any]]:
     """Handle single conversation turn in V2."""
     if SAFETY_NET_DISABLED:
@@ -4466,6 +4469,8 @@ async def handle_conversation(
         return early
     if user_gender:
         state["_user_gender"] = user_gender  # the cards are worded in the client's gender (S12 3+3)
+    if user_name is not None:
+        stamp_addressee(state, user_gender, user_name)  # the coach uses the name at warm moments (Dec 2026)
     _s12_update_permission(state, user_message)
 
     try:

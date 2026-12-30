@@ -3,7 +3,7 @@ import { Heart, Menu, X, LogOut, MessageSquare, User, PlusCircle, Pause, Trash2,
 import { useV3Auth, useV3User } from './hooks/useV3Auth';
 import { MACRO_STAGES } from './types';
 import { useStageFlowV3 } from './hooks/useStageFlowV3';
-import { listConversations, fetchUserGender, deleteConversation, fetchIsAdmin, fetchCurrentPlan } from './services/api';
+import { listConversations, fetchUserGender, fetchMyProfile, updateMyProfile, deleteConversation, fetchIsAdmin, fetchCurrentPlan } from './services/api';
 import type { ConversationListItem } from './services/api';
 
 // Reuse V2 components that don't change
@@ -19,6 +19,7 @@ import { TermsOfUsePage } from '../components/TermsOfUsePage';
 // V3-specific screens
 import { ChatScreen } from './screens/ChatScreen';
 import { OnboardingScreen } from './screens/OnboardingScreen';
+import { AboutYouScreen } from './screens/AboutYouScreen';
 import { AccountModal } from './components/AccountModal';
 import { AdminDashboard } from './components/AdminDashboard';
 import { SubscriptionScreen } from './components/SubscriptionScreen';
@@ -45,6 +46,9 @@ export function V3App({ language = 'he' }: V3AppProps) {
   const [conversations, setConversations] = useState<ConversationListItem[]>([]);
   const [loadingConversations, setLoadingConversations] = useState(false);
   const [userGender, setUserGender] = useState<string | null>(null);
+  // the name the client asked to be called by (profile display_name); asked first, with the gender (Dec 2026)
+  const [userName, setUserName] = useState<string | null>(null);
+  const [aboutYouNeeded, setAboutYouNeeded] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [legalOpen, setLegalOpen] = useState<'privacy' | 'terms' | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -74,7 +78,13 @@ export function V3App({ language = 'he' }: V3AppProps) {
 
   useEffect(() => {
     if (isSignedIn) {
-      fetchUserGender(getToken).then(setUserGender);
+      fetchMyProfile(getToken)
+        .then((p) => {
+          setUserGender(p.gender);
+          setUserName(p.display_name?.trim() || null);
+          setAboutYouNeeded(!p.display_name?.trim() || !p.gender);
+        })
+        .catch(() => { fetchUserGender(getToken).then(setUserGender); }); // never block the process on the profile
       fetchIsAdmin(getToken).then(setIsAdmin);
       fetchCurrentPlan(getToken).then(setCurrentPlan);
     }
@@ -191,6 +201,21 @@ export function V3App({ language = 'he' }: V3AppProps) {
   const stageTitle = currentMacro ? (isHe ? currentMacro.title_he : currentMacro.title_en) : '';
   const stageNumber = currentMacroIdx + 1;
 
+  // asked before onboarding, and before resuming a process, while the profile has no name or no gender
+  const askAboutYou = aboutYouNeeded && (flowState.phase === 'onboarding' || flowState.phase === 'welcome_back');
+  const saveAboutYou = async (name: string, gender: 'male' | 'female') => {
+    setUserName(name);
+    setUserGender(gender);
+    try {
+      const p = await updateMyProfile(getToken, { display_name: name, gender });
+      setUserName(p.display_name?.trim() || name);
+      setUserGender(p.gender ?? gender);
+    } catch (err) {
+      console.error('[V3] saving name/gender failed:', err); // continue anyway: this screen must not block the process
+    }
+    setAboutYouNeeded(false);
+  };
+
   const handleOnboardingComplete = (emotions: string[], domain: string, freeText?: string) => {
     startOnboarding(emotions, domain, freeText);
   };
@@ -211,11 +236,11 @@ export function V3App({ language = 'he' }: V3AppProps) {
           <div className="flex items-center gap-2 px-2 lg:px-4 py-2 rounded-lg hover:bg-white/10 transition-colors cursor-pointer">
             <div className="w-8 h-8 rounded-full bg-teal-600 flex items-center justify-center overflow-hidden">
               <span className="text-white text-xs font-bold">
-                {user?.firstName?.charAt(0) || (isHe ? 'א' : 'E')}
+                {(userName || user?.firstName || '').charAt(0) || '·'}
               </span>
             </div>
             <span className="hidden lg:inline text-base font-medium text-[#03ffe6]" style={{ fontFamily: "'Heebo', sans-serif" }}>
-              {user?.firstName || (isHe ? 'אלי' : 'Eli')}
+              {userName || user?.firstName || ''}
             </span>
           </div>
         </div>
@@ -482,7 +507,7 @@ export function V3App({ language = 'he' }: V3AppProps) {
         open={accountOpen}
         onClose={() => setAccountOpen(false)}
         getToken={getToken}
-        onSaved={(p) => setUserGender(p.gender)}
+        onSaved={(p) => { setUserGender(p.gender); setUserName(p.display_name?.trim() || null); }}
       />
       <PauseModal
         isOpen={showPauseModal}
@@ -503,11 +528,21 @@ export function V3App({ language = 'he' }: V3AppProps) {
       <div className="flex-1 flex min-h-0">
         <main className="flex-1 flex flex-col min-h-0">
           {couple.view && (
-            <CoupleLayer couple={couple} defaultName={user?.firstName || ''} profileGender={(userGender as Gender | null) ?? null} />
+            <CoupleLayer couple={couple} defaultName={userName || user?.firstName || ''} profileGender={(userGender as Gender | null) ?? null} />
           )}
 
           {!couple.view && <>
-          {flowState.phase === 'welcome_back' && conversationId && (
+          {askAboutYou && (
+            <div className="flex-1 flex flex-col min-h-0 animate-[fadeIn_0.3s_ease-out]">
+              <AboutYouScreen
+                defaultName={userName || user?.firstName || ''}
+                defaultGender={(userGender as 'male' | 'female' | null) ?? null}
+                onSave={saveAboutYou}
+              />
+            </div>
+          )}
+
+          {!askAboutYou && flowState.phase === 'welcome_back' && conversationId && (
             <div className="flex-1 flex flex-col min-h-0 animate-[fadeIn_0.3s_ease-out]">
               <WelcomeBackScreen
                 stageTitle={stageTitle}
@@ -521,7 +556,7 @@ export function V3App({ language = 'he' }: V3AppProps) {
             </div>
           )}
 
-          {flowState.phase === 'onboarding' && (
+          {!askAboutYou && flowState.phase === 'onboarding' && (
             <div className="flex-1 flex flex-col min-h-0 animate-[fadeIn_0.3s_ease-out]">
               {couple.ongoing && couple.ongoing.conversation_id && (
                 <UnstartedBanner
@@ -536,6 +571,7 @@ export function V3App({ language = 'he' }: V3AppProps) {
               <OnboardingScreen
                 onComplete={handleOnboardingComplete}
                 gender={userGender}
+                name={userName}
                 onStartCouple={couple.canStart ? couple.openStart : undefined}
               />
             </div>
@@ -583,6 +619,8 @@ export function V3App({ language = 'he' }: V3AppProps) {
                 language={language}
                 conversationId={conversationId}
                 userMessages={messages.filter((m) => m.role === 'user').map((m) => m.content)}
+                gender={userGender}
+                name={userName}
               />
             </div>
           )}

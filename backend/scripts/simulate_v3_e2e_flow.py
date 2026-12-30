@@ -185,7 +185,7 @@ def run(persona_key, max_turns):
     Base.metadata.create_all(bind=engine)
     db = sessionmaker(bind=engine)()
     user = User(clerk_id=f"flow_{persona_key}_{time.time()}", email=f"{persona_key}@t.com",
-                created_at=datetime.now(timezone.utc), gender=p[1])
+                created_at=datetime.now(timezone.utc), gender=p[1], display_name=p[0])  # name asked in onboarding (Dec 2026)
     db.add(user); db.commit(); db.refresh(user)
 
     def _db():

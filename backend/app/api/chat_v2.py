@@ -28,6 +28,7 @@ from ..bsd_v2.stage_tool_triggers import (
     pending_card_on_resume, stage_transition_on_resume,
 )
 from ..bsd_v2.state_schema_v2 import create_initial_state, add_message
+from ..bsd_v2.addressee import stamp as stamp_addressee
 from ..bsd_v2.safety_check import screen_message
 from ..bsd_v2.partner_safety import screen_partner_message
 from ..bsd_v2.station_checkpoint import ensure_training_started_at, apply_station_intent
@@ -453,6 +454,7 @@ async def send_message_v2(
 
         # Don't hold a pooled DB connection across the LLM calls below (read ORM attributes first)
         user_gender = getattr(current_user, "gender", None) or None
+        user_name = getattr(current_user, "display_name", None) or ""
         release_db_connection(db)
 
         # Safety screen BEFORE the coach: a risk statement gets a check-in, not the next coaching step
@@ -526,6 +528,7 @@ async def send_message_v2(
             language=body.language,
             user_gender=user_gender,
             conversation_id=body.conversation_id,
+            user_name=user_name,
         )
         t4 = time.time()
         marks["coach"] = time.perf_counter()
@@ -1011,6 +1014,7 @@ async def get_stage_intro(
     _get_conversation_or_404(body.conversation_id, current_user.id, db)
     state, ver = load_v2_state(body.conversation_id, db)
     _hold_for_couple(db, body.conversation_id, state, body.target_macro_stage)
+    stamp_addressee(state, getattr(current_user, "gender", None), getattr(current_user, "display_name", None))
     release_db_connection(db)
 
     try:
@@ -1080,6 +1084,7 @@ async def submit_stage_intro_answers(
     opening_message = None
     try:
         user_gender = getattr(current_user, "gender", None) or None
+        user_name = getattr(current_user, "display_name", None) or ""
         state_fresh, ver_fresh = load_v2_state(body.conversation_id, db)
         release_db_connection(db)
         coach_msg, updated_state = await handle_conversation(
@@ -1088,6 +1093,7 @@ async def submit_stage_intro_answers(
             language=body.language,
             user_gender=user_gender,
             conversation_id=body.conversation_id,
+            user_name=user_name,
         )
         updated_state.pop("_stage_opening", None)
         updated_state.pop("_llm_ms", None)
@@ -1135,6 +1141,7 @@ async def get_stage_summary(
     """
     _get_conversation_or_404(body.conversation_id, current_user.id, db)
     state, _ver = load_v2_state(body.conversation_id, db)
+    stamp_addressee(state, getattr(current_user, "gender", None), getattr(current_user, "display_name", None))
     release_db_connection(db)
 
     try:
